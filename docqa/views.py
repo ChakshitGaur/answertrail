@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
+from docqa.authentication import token_expired
 from docqa.models import Document
 from docqa.serializers import (
     AskSerializer,
@@ -34,7 +35,20 @@ class AuthRateThrottle(AnonRateThrottle):
 
 
 class LoginView(ObtainAuthToken):
+    """Signs in and returns the user's token. An expired token is swapped for a fresh one first;
+    DRF's default would hand back the old token, so the first request after sign-in failed with 401."""
+
     throttle_classes = [AuthRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        token, _ = Token.objects.get_or_create(user=user)
+        if token_expired(token):
+            token.delete()
+            token = Token.objects.create(user=user)
+        return Response({"token": token.key})
 
 
 class RegisterView(APIView):

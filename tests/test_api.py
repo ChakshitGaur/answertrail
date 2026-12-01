@@ -148,6 +148,38 @@ def test_expired_token_is_rejected(db):
     assert c.get("/api/documents/").status_code == 401
 
 
+def test_login_replaces_an_expired_token(db):
+    from django.utils import timezone
+    from rest_framework.test import APIClient
+
+    _, old = _token_client(db, "relogin")
+    type(old).objects.filter(pk=old.pk).update(created=timezone.now() - timezone.timedelta(days=31))
+
+    c = APIClient()
+    r = c.post("/api/auth/token/", {"username": "relogin", "password": "pw12345678x"}, format="json")
+    assert r.status_code == 200
+    new_key = r.json()["token"]
+    assert new_key != old.key
+    c.credentials(HTTP_AUTHORIZATION=f"Token {new_key}")
+    assert c.get("/api/documents/").status_code == 200  # first request after sign-in works
+
+
+def test_login_keeps_a_valid_token(db):
+    from rest_framework.test import APIClient
+
+    _, token = _token_client(db, "keep")
+    r = APIClient().post("/api/auth/token/", {"username": "keep", "password": "pw12345678x"}, format="json")
+    assert r.status_code == 200 and r.json()["token"] == token.key
+
+
+def test_login_rejects_a_wrong_password(db):
+    from rest_framework.test import APIClient
+
+    _token_client(db, "wrongpw")
+    r = APIClient().post("/api/auth/token/", {"username": "wrongpw", "password": "nope"}, format="json")
+    assert r.status_code == 400 and "token" not in r.json()
+
+
 def test_logout_revokes_the_token(db):
     c, _ = _token_client(db)
     assert c.post("/api/auth/logout/").status_code == 204
