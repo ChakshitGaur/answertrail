@@ -148,12 +148,26 @@ def _effort_for(grounded: bool) -> str:
     return settings.LLM_REASONING_EFFORT if grounded else settings.LLM_REASONING_EFFORT_GENERAL
 
 
-def _provider_errors() -> tuple[type[Exception], ...]:
-    """Everything the model SDKs (and a malformed reply) can raise, to be reported as an LLMError."""
-    import httpx
+def _http_library():
+    """The HTTP library the OpenAI SDK is built on (`httpx`, or `httpx2` in newer releases).
+
+    The client and timeout handed to the SDK must come from that same library: a client built with the other one
+    fails every request with "Invalid timeout: expected ... got httpx.Timeout". Asking the SDK avoids guessing
+    which one a given release uses (it changed between releases, and a plain `pip install` takes the newest).
+    """
+    import importlib
+
     import openai
 
-    errors = (openai.OpenAIError, httpx.HTTPError, LookupError, ValueError, TypeError, AttributeError)
+    return importlib.import_module(type(openai.DEFAULT_CONNECTION_LIMITS).__module__.split(".")[0])
+
+
+def _provider_errors() -> tuple[type[Exception], ...]:
+    """Everything the model SDKs (and a malformed reply) can raise, to be reported as an LLMError."""
+    import openai
+
+    http_errors = tuple({_http_library().HTTPError, *_other_http_errors()})
+    errors = (openai.OpenAIError, *http_errors, LookupError, ValueError, TypeError, AttributeError)
     if settings.LLM_BASE_URL:  # the Anthropic SDK is only imported when it is the provider
         return errors
     import anthropic
@@ -161,11 +175,22 @@ def _provider_errors() -> tuple[type[Exception], ...]:
     return (anthropic.APIError, *errors)
 
 
+def _other_http_errors() -> list[type[Exception]]:
+    """HTTP errors from whichever of httpx / httpx2 happen to be installed, so neither escapes as a crash."""
+    errors = []
+    for name in ("httpx", "httpx2"):
+        try:
+            errors.append(__import__(name).HTTPError)
+        except ImportError:
+            pass
+    return errors
+
+
 @lru_cache(maxsize=16)
 def _client(base_url: str, api_key: str, name: str, effort: str, timeout: tuple[float, float]):
-    import httpx
     from langchain_openai import ChatOpenAI
 
+    httpx = _http_library()
     seconds = httpx.Timeout(timeout[1], connect=timeout[0])
     return ChatOpenAI(
         model=name,
