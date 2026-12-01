@@ -361,8 +361,10 @@ some on-topic questions get a general answer and some off-topic ones reach the m
 
 ## Development checks
 
-CI runs the tests with coverage (it fails below 85%), `ruff check .`, `pip-audit` on the pinned dependencies, and
-builds the Docker image. Locally: `pip install ruff pytest-cov`, then `ruff check .` and
+CI runs the tests with coverage (it fails below 85%), `ruff check .`, `pip-audit` on the pinned dependencies,
+browser tests in a real Chromium (`tests/e2e/browser.test.js`: sign-in, upload, answers, citations, and that the page
+fits every phone width), and builds the Docker image. It also runs **every Monday with no code change**, installing
+unpinned dependencies: a failure then means a new release of a dependency broke the app. Locally: `pip install ruff pytest-cov`, then `ruff check .` and
 `pytest --cov=docqa --cov=config`.
 
 The Docker image installs the exact versions in `requirements-ml.lock`, so a rebuild gives the same image. CI and

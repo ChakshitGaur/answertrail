@@ -1,5 +1,12 @@
 # Browser end-to-end checks
 
+**Automated part:** `node --test tests/e2e/browser.test.js` starts its own app (lexical embedder, throwaway
+database) and fake model server and drives Chromium through sign-in, upload, a streamed answer with a citation,
+general mode, New chat, rename / re-index / delete, sign-out, and that the page fits every width from 320 to
+1280 px. CI runs it as the `browser` job. It needs `npm install --no-save playwright` and
+`npx playwright install chromium`. The checklist below is the manual part: what an automated check does not
+cover (the neural embedder, Stop, failure messages, markdown rendering).
+
 The Python and JavaScript test suites cover logic. These checks cover what only a real browser shows:
 streaming, focus, scrolling, layout. They run against the real app and the real neural embedder, with the
 fake model server from `tests/fake_llm.py`, so no key, quota or network is needed.

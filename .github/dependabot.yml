@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # keeps the actions the workflow uses (checkout, setup-python, ...) current; CI already warns that Node 20 ones
+  # are deprecated. Python dependencies are covered by the weekly CI run and the lock-file recipe in the README.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

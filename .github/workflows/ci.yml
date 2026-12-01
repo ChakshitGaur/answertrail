@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Mondays 05:17 UTC. The jobs install unpinned dependencies on purpose, so a run with no code change at all
+    # shows when a new release of a dependency breaks the app (as the openai/httpx2 change once did), within days
+    # instead of whenever the next pull request happens to run.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 jobs:
   sqlite:
@@ -100,4 +106,23 @@ jobs:
         run: ruff check .
       - name: Known vulnerabilities in the pinned dependencies
         run: pip-audit -r requirements-ml.lock
+
+  browser:
+    # the real app in a real Chromium: sign-in, upload, streamed answers, citations, and that the page fits every
+    # phone width (that last one was only ever found by hand before)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.txt
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/e2e/browser.test.js
 
