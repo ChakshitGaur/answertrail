@@ -32,9 +32,8 @@ class Document(models.Model):
     # "processing": being split and embedded in the background; searchable only once "ready"
     status = models.CharField(max_length=12, default="ready")
     error = models.CharField(max_length=255, blank=True, default="")
-    # the text as uploaded, kept so the document can be re-indexed (new chunk size, new model) without re-uploading;
+    # the uploaded text is kept (see DocumentText) so the document can be re-indexed without re-uploading;
     # documents added before this existed have none and cannot be re-indexed
-    source_text = models.TextField(blank=True, default="")
     reindexable = models.BooleanField(default=False)
     processing_since = models.DateTimeField(null=True, blank=True)  # when indexing (or re-indexing) was queued
     # the indexing queue is these rows: status "processing" is "waiting", or "being worked on" while claimed_at is
@@ -48,6 +47,24 @@ class Document(models.Model):
 
     def __str__(self):
         return self.title
+
+    def get_source_text(self) -> str:
+        return DocumentText.objects.filter(document=self).values_list("text", flat=True).first() or ""
+
+    def set_source_text(self, text: str) -> None:
+        DocumentText.objects.update_or_create(document=self, defaults={"text": text})
+
+
+class DocumentText(models.Model):
+    """The text of a document as uploaded, for re-indexing.
+
+    It is a table of its own on purpose. It can be megabytes, and a query that joins chunks to their document
+    (every search does) would otherwise read it once per chunk: a 4.5 MB file with 12,000 passages made one search
+    read about 55 GB. Here nothing loads it unless asked for by name.
+    """
+
+    document = models.OneToOneField(Document, on_delete=models.CASCADE, related_name="stored_text")
+    text = models.TextField()
 
 
 class Chunk(models.Model):

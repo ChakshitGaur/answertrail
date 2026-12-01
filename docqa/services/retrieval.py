@@ -96,11 +96,13 @@ class _Corpus:
 
 _CACHE: "OrderedDict[tuple, tuple[tuple, _Corpus]]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
+_BUILD_LOCKS: dict[tuple, threading.Lock] = {}  # one per cache key: see _corpus
 
 
 def clear_cache() -> None:
     with _CACHE_LOCK:
         _CACHE.clear()
+        _BUILD_LOCKS.clear()
 
 
 def _corpus(chunks, key: tuple, with_matrix: bool) -> _Corpus:
@@ -113,27 +115,43 @@ def _corpus(chunks, key: tuple, with_matrix: bool) -> _Corpus:
     """
     stats = chunks.aggregate(n=Count("id"), top=Max("id"), total=Sum("id"))
     signature = (stats["n"], stats["top"], stats["total"])
-    with _CACHE_LOCK:
-        cached = _CACHE.get(key)
-        if cached and cached[0] == signature and (cached[1].matrix is not None or not with_matrix):
-            _CACHE.move_to_end(key)
-            return cached[1]
 
-    rows = list(chunks if with_matrix else chunks.defer("embedding"))  # BM25 alone only needs the text
-    matrix = np.array([c.embedding for c in rows], dtype=np.float32) if with_matrix and rows else None
-    corpus = _Corpus(
-        chunks=rows,
-        matrix=matrix,
-        index=BM25Index([tokenize(c.text) for c in rows]),
-        position={c.id: i for i, c in enumerate(rows)},
-    )
-    if len(rows) <= _CACHE_MAX_CHUNKS:
+    def cached_corpus():
         with _CACHE_LOCK:
-            _CACHE[key] = (signature, corpus)
-            _CACHE.move_to_end(key)
-            while len(_CACHE) > _CACHE_MAX_ENTRIES:
-                _CACHE.popitem(last=False)
-    return corpus
+            cached = _CACHE.get(key)
+            if cached and cached[0] == signature and (cached[1].matrix is not None or not with_matrix):
+                _CACHE.move_to_end(key)
+                return cached[1]
+        return None
+
+    hit = cached_corpus()
+    if hit is not None:
+        return hit
+
+    # Building takes seconds on a big collection. After a restart, many questions can arrive at once for the same
+    # user: without this lock each would build the same thing (8 simultaneous first searches built it 8 times and
+    # took 9.6 s); with it one builds and the rest wait, then find it cached.
+    with _CACHE_LOCK:
+        build_lock = _BUILD_LOCKS.setdefault(key, threading.Lock())
+    with build_lock:
+        hit = cached_corpus()
+        if hit is not None:
+            return hit
+        rows = list(chunks if with_matrix else chunks.defer("embedding"))  # BM25 alone only needs the text
+        matrix = np.array([c.embedding for c in rows], dtype=np.float32) if with_matrix and rows else None
+        corpus = _Corpus(
+            chunks=rows,
+            matrix=matrix,
+            index=BM25Index([tokenize(c.text) for c in rows]),
+            position={c.id: i for i, c in enumerate(rows)},
+        )
+        if len(rows) <= _CACHE_MAX_CHUNKS:  # stored before the lock is released, so the waiters find it
+            with _CACHE_LOCK:
+                _CACHE[key] = (signature, corpus)
+                _CACHE.move_to_end(key)
+                while len(_CACHE) > _CACHE_MAX_ENTRIES:
+                    _CACHE.popitem(last=False)
+        return corpus
 
 
 # ---- overview -------------------------------------------------------------------------------
