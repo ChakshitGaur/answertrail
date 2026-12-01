@@ -59,7 +59,7 @@ so only the first kind has citations to check. General answers never have citati
 with the neural model). It was calibrated with `manage.py eval_retrieval --routing`: on the eval set,
 on-topic questions scored 0.587 or higher and 14 unrelated questions ("capital of France", "tell me a joke",
 "hi") 0.536 or lower. That margin is small (about 0.025 each side) and was tuned on the same questions, so
-recalibrate on your own documents. **Auto mode needs the neural model**: the lexical `hash` embedder cannot
+recalibrate on your own documents (see **Calibrating the cutoff** below). **Auto mode needs the neural model**: the lexical `hash` embedder cannot
 separate the two groups (47% / 86% on the same test).
 
 **A cutoff alone is not enough on real documents.** The cutoff was calibrated on clean policy documents. On
@@ -70,6 +70,31 @@ answer the question. The server holds back the first few characters of the strea
 then switches: the badge changes, the sources are dropped, and a general answer follows, before any
 discarded text could be shown. This costs one extra model call only for such questions (about 12 s against
 6 s in a live test with Gemini). In Documents-only mode the model just says it doesn't know.
+
+### Calibrating the cutoff on your own documents
+
+The shipped cutoff was tuned on clean sample documents, and on untidy ones the scores overlap (on the messy
+evaluation set, the lowest on-topic question scored 0.503 and the highest unrelated one 0.594). To get a cutoff
+from questions about *your* documents:
+
+1. Upload your documents (with `EMBEDDING_BACKEND=fastembed`; the lexical embedder cannot separate the two groups).
+2. Write the questions you really ask, one per line, in `questions.txt` (20 or more is steadier; lines starting
+   with `#` and blank lines are ignored). Optionally write unrelated ones in `unrelated.txt`; by default the 14
+   generic ones from `eval/dataset.json` (capital cities, jokes, greetings) are used.
+3. Run:
+
+```bash
+python manage.py calibrate --user <your username> --on-topic questions.txt [--off-topic unrelated.txt]
+```
+
+It prints the score range of each group, how the cutoff in use now performs, and a suggested
+`RELEVANCE_THRESHOLD=...` line for `.env`. The suggestion is the **highest cutoff that still answers at least 95% of
+your questions from the documents** (`--min-recall` changes that), not the one that is "equally right" about both
+groups, because the two mistakes cost different amounts: an on-topic question below the cutoff gets a general answer
+that ignores your documents and nothing corrects it, while an unrelated question above it still reaches the model with
+the passages, which can decline it (one extra model call). The balanced cutoff is printed too, for comparison. It
+searches only (no model calls, nothing is stored), and it says so when the two groups overlap, when you gave very
+few questions, or when most unrelated questions would still reach the model.
 
 **Memory.** The browser sends the last few messages with each question. For follow-ups the model first
 rewrites the question into a standalone search query (one extra model call, shown to you as "Searched for: ...").
