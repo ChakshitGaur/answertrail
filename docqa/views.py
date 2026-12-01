@@ -72,7 +72,6 @@ class DocumentViewSet(
         # explicit order: Meta.ordering is ignored once a query is grouped by an annotation
         return (
             Document.objects.filter(owner=self.request.user)
-            .defer("source_text")  # can be megabytes per document, and no endpoint returns it
             .annotate(chunk_total=Count("chunks"))
             .order_by("-created_at", "-id")
         )

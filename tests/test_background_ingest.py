@@ -7,6 +7,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from docqa.models import Chunk, Document
+from tests.helpers import make_document
 from tests.pdfs import blank_pdf
 
 TEXT = "Refunds are accepted within 30 days of purchase. Shipping takes five business days."
@@ -109,8 +110,8 @@ def test_work_survives_a_restart(settings):
 
     settings.INGEST_LEASE_SECONDS = 60
     c, user = _client("bg4")
-    doc = Document.objects.create(
-        owner=user, title="orphan", status="processing", source_text=TEXT, reindexable=True,
+    doc = make_document(
+        user, "orphan", TEXT, status="processing", reindexable=True,
         processing_since=timezone.now(), claimed_at=timezone.now() - datetime.timedelta(minutes=5), attempts=1,
     )
     assert ingest.run_pending() == 1
@@ -126,8 +127,8 @@ def test_a_document_being_worked_on_is_not_taken_by_a_second_worker(settings):
 
     settings.INGEST_LEASE_SECONDS = 600
     c, user = _client("bg4b")
-    Document.objects.create(
-        owner=user, title="busy", status="processing", source_text=TEXT, reindexable=True,
+    make_document(
+        user, "busy", TEXT, status="processing", reindexable=True,
         processing_since=timezone.now(), claimed_at=timezone.now(),
     )
     assert ingest.claim_next() is None
@@ -143,10 +144,8 @@ def test_waiting_documents_are_taken_oldest_first_and_only_once(settings):
 
     c, user = _client("bg4c")
     now = timezone.now()
-    old = Document.objects.create(owner=user, title="old", status="processing", source_text=TEXT,
-                                  processing_since=now - datetime.timedelta(minutes=2))
-    new = Document.objects.create(owner=user, title="new", status="processing", source_text=TEXT,
-                                  processing_since=now)
+    old = make_document(user, "old", TEXT, status="processing", processing_since=now - datetime.timedelta(minutes=2))
+    new = make_document(user, "new", TEXT, status="processing", processing_since=now)
     first, second, third = ingest.claim_next(), ingest.claim_next(), ingest.claim_next()
     assert (first.pk, second.pk, third) == (old.pk, new.pk, None)
 
@@ -160,8 +159,8 @@ def test_a_document_that_keeps_failing_is_given_up_on(settings):
     settings.INGEST_MAX_ATTEMPTS = 3
     settings.INGEST_LEASE_SECONDS = 60
     c, user = _client("bg4d")
-    doc = Document.objects.create(
-        owner=user, title="poison", status="processing", source_text=TEXT, reindexable=True,
+    doc = make_document(
+        user, "poison", TEXT, status="processing", reindexable=True,
         processing_since=timezone.now(), attempts=3,  # three workers already died on it
     )
     assert ingest.run_pending() == 0

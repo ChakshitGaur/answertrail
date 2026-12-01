@@ -82,7 +82,8 @@ def _store_chunks(doc: Document, pieces: list[str]) -> None:
 def ingest_document(user, title: str, text: str) -> Document:
     """Index a document inside the caller's request."""
     title, pieces = _prepare(title, text)
-    doc = Document.objects.create(owner=user, title=title, source_text=_clean(text), reindexable=True)
+    doc = Document.objects.create(owner=user, title=title, reindexable=True)
+    doc.set_source_text(_clean(text))
     try:
         _store_chunks(doc, pieces)
     except Exception:
@@ -118,7 +119,7 @@ def _give_up(doc_id: int, message: str) -> None:
 def claim_next() -> Document | None:
     """Take the oldest document that is waiting (or whose worker's lease ran out). None if there is none."""
     now = timezone.now()
-    for doc in Document.objects.defer("source_text").filter(_claimable(now)).order_by("processing_since", "id")[:10]:
+    for doc in Document.objects.filter(_claimable(now)).order_by("processing_since", "id")[:10]:
         if doc.attempts >= settings.INGEST_MAX_ATTEMPTS:  # kept killing its workers, or kept failing
             _give_up(doc.pk, f"Indexing failed after {doc.attempts} attempts.")
             continue
@@ -135,8 +136,8 @@ def _index_claimed(doc: Document) -> None:
     from docqa.services import retrieval
 
     try:
-        full = Document.objects.get(pk=doc.pk)  # with its source text
-        _, pieces = _prepare(full.title, full.source_text)
+        full = Document.objects.get(pk=doc.pk)
+        _, pieces = _prepare(full.title, full.get_source_text())
         _store_chunks(full, pieces)
         retrieval.prime(full.owner)
     except Document.DoesNotExist:  # deleted while it waited
@@ -225,18 +226,19 @@ def start_ingest(user, title: str, text: str) -> Document:
         return ingest_document(user, title, text)
     title, _ = _prepare(title, text)  # the cheap checks now, so an unindexable document is refused immediately
     doc = Document.objects.create(
-        owner=user, title=title, status="processing", source_text=_clean(text), reindexable=True,
-        processing_since=timezone.now(),
+        owner=user, title=title, status="processing", reindexable=True, processing_since=timezone.now()
     )
+    doc.set_source_text(_clean(text))
     _enqueue(doc.pk)
     return doc
 
 
 def start_reindex(doc: Document) -> Document:
     """Split and embed a document's stored text again with the current settings (chunk size, embedding model)."""
-    if not doc.reindexable or not doc.source_text:
+    text = doc.get_source_text() if doc.reindexable else ""
+    if not text:
         raise IngestError("This document was added before re-indexing was supported. Upload it again to re-index it.")
-    _, pieces = _prepare(doc.title, doc.source_text)
+    _, pieces = _prepare(doc.title, text)
     if not settings.INGEST_ASYNC:
         _store_chunks(doc, pieces)
         return doc

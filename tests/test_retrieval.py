@@ -168,3 +168,36 @@ def test_hybrid_flag_in_settings_controls_the_default(user, settings, monkeypatc
     settings.HYBRID_SEARCH = True
     search(user, "alpha")
     assert calls == [1]
+
+
+@pytest.mark.django_db(transaction=True)  # the threads each use their own database connection
+def test_simultaneous_first_searches_build_the_cache_once(monkeypatch):
+    """Regression: after a restart, N questions arriving together each rebuilt the same cache (8 builds, 9.6 s)."""
+    import threading
+    import time
+
+    from django.contrib.auth import get_user_model
+
+    from docqa.services import retrieval
+    from docqa.services.ingest import ingest_document
+
+    user = get_user_model().objects.create_user("herd", password="x")
+    ingest_document(user, "Depots", " ".join(f"Sentence {i}: depot {i % 7} ships to region {i % 5}." for i in range(300)))
+    builds = []
+    real = retrieval.BM25Index
+
+    class Counting(real):
+        def __init__(self, *args, **kwargs):
+            builds.append(1)
+            time.sleep(0.2)  # a build that takes long enough for the others to arrive while it runs
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(retrieval, "BM25Index", Counting)
+    retrieval.clear_cache()
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(retrieval.search_ex(user, "depot 3 region", 4))) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert len(results) == 6 and all(r.hits for r in results)
+    # the keyword half of a search asks for the cache too, so one search may need two kinds of corpus, never six
+    assert len(builds) <= 2, builds

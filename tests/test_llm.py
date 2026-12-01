@@ -371,3 +371,19 @@ def test_warm_up_builds_the_client_and_never_raises(settings, monkeypatch):
 )
 def test_ordinary_questions_are_not_rewritten(question):
     assert not llm.looks_like_followup(question)
+
+
+def test_the_http_client_comes_from_the_library_the_openai_sdk_uses():
+    """Regression: a newer openai release moved to `httpx2`, and a client/timeout built with plain `httpx` made
+    every model call fail with "Invalid timeout: expected ... got httpx.Timeout". CI installs unpinned
+    dependencies precisely to catch this kind of drift."""
+    import importlib
+
+    import openai
+
+    from docqa.services import llm
+
+    sdk_library = importlib.import_module(type(openai.DEFAULT_CONNECTION_LIMITS).__module__.split(".")[0])
+    model = llm._client("http://127.0.0.1:1/v1", "k", "m", "", (1.0, 2.0))
+    assert isinstance(model.http_client, sdk_library.Client)
+    assert isinstance(model.http_client.timeout, sdk_library.Timeout)
