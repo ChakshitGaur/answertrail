@@ -137,6 +137,7 @@
     store.del("username");
     messages.replaceChildren($("empty"));
     $("empty").hidden = false;
+    showEvidence(null);
     updateJump();
     showAuth(message);
   }
@@ -400,7 +401,9 @@
     const node = el("div", { class: "msg assistant" }, bubble);
     messages.append(node);
     scrollDown();
-    return { node, bubble, status, answer, notice, badge, searched, sourcesBox, errorBox, tools, rawText: "" };
+    const view = { node, bubble, status, answer, notice, badge, searched, sourcesBox, errorBox, tools, rawText: "" };
+    bubble.__view = view;
+    return view;
   }
 
   /** Tells the reader where an answer comes from, and what was actually searched for follow-ups. */
@@ -417,9 +420,8 @@
     }
   }
 
-  function renderSources(view, sources, query) {
-    if (!sources.length) return view.sourcesBox.replaceChildren();
-    const cards = sources.map((s) => {
+  function buildSourceCards(sources, query) {
+    return sources.map((s) => {
       const passage = el("p", {});
       passage.innerHTML = L.highlight(s.text, query); // escaped by highlight(); only <mark> is added
       return el("li", { class: "source", "data-n": String(s.n) },
@@ -427,19 +429,48 @@
           el("span", { text: "· passage " + (s.chunk_index + 1) + " · " + (typeof s.score === "number" ? "similarity " + s.score.toFixed(2) : "sampled from the document") })),
         passage);
     });
+  }
+
+  /** The Evidence panel (wide screens) shows the passages behind one answer: the newest, or the one whose [n] was clicked. */
+  const evidenceVisible = () => getComputedStyle($("evidence")).display !== "none";
+
+  function showEvidence(view) {
+    const sources = view ? view.sources || [] : [];
+    $("evidence-count").textContent = sources.length ? L.plural(sources.length, "passage") : "";
+    $("evidence-empty").hidden = sources.length > 0;
+    $("evidence-list").replaceChildren(...(sources.length ? buildSourceCards(sources, view.query) : []));
+    state.evidenceView = sources.length ? view : null;
+  }
+
+  function renderSources(view, sources, query) {
+    view.sources = sources;
+    view.query = query;
+    if (!sources.length) {
+      view.sourcesBox.replaceChildren();
+      if (state.evidenceView === view || !state.evidenceView) showEvidence(null);
+      return;
+    }
     view.sourcesBox.replaceChildren(el("details", { class: "sources" },
-      el("summary", { text: "Sources (" + sources.length + ")" }), el("ol", {}, ...cards)));
+      el("summary", { text: "Sources (" + sources.length + ")" }), el("ol", {}, ...buildSourceCards(sources, query))));
+    showEvidence(view);
   }
 
   messages.addEventListener("click", (e) => {
     const cite = e.target.closest(".cite");
     if (!cite) return;
     const bubble = cite.closest(".bubble");
-    const details = bubble.querySelector("details.sources");
-    if (!details) return;
-    details.open = true;
-    bubble.querySelectorAll(".source.hl").forEach((n) => n.classList.remove("hl"));
-    const card = details.querySelector('.source[data-n="' + cite.dataset.n + '"]');
+    let scope;
+    if (evidenceVisible()) {
+      if (bubble.__view && state.evidenceView !== bubble.__view) showEvidence(bubble.__view);
+      scope = $("evidence-list");
+    } else {
+      const details = bubble.querySelector("details.sources");
+      if (!details) return;
+      details.open = true;
+      scope = details;
+    }
+    scope.querySelectorAll(".source.hl").forEach((n) => n.classList.remove("hl"));
+    const card = scope.querySelector('.source[data-n="' + cite.dataset.n + '"]');
     if (card) { card.classList.add("hl"); card.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
   });
 
@@ -617,6 +648,7 @@
     state.chat = [];
     messages.replaceChildren($("empty"));
     $("empty").hidden = false;
+    showEvidence(null);
     updateJump();
     $("input").focus();
   });
