@@ -83,6 +83,12 @@
       </form>
       <p class="hint muted">Enter to send &middot; Shift+Enter for a new line &middot; Esc to stop &middot; / to focus</p>
     </main>
+
+    <aside id="evidence" class="evidence" aria-label="Evidence">
+      <div class="evidence-head"><h2>Evidence</h2><span id="evidence-count" class="muted"></span></div>
+      <p id="evidence-empty" class="muted">The passages behind an answer appear here. Click a number in the answer to jump to its passage.</p>
+      <ol id="evidence-list" class="evidence-list"></ol>
+    </aside>
   </div>
 
   <script src="{% static 'docqa/lib.js' %}"></script>
