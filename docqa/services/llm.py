@@ -275,14 +275,20 @@ def _openai_runnable(effort: str, quick: bool = False):
     model will not fix them. A model that rejects `reasoning_effort` (400) is retried at once without it.
     With `quick`, just the first usable model with a short timeout and no retries, for optional calls.
     """
-    import openai
-
     names = _models()
     if not names:
         raise LLMError("LLM_BASE_URL is set but LLM_MODEL is empty")
     names = [n for n in names if not _cooling(n)] or names  # all of them cooling: try anyway
     if quick:
         return _chat_model(names[0], effort, _REWRITE_TIMEOUT)
+    models, failover = _openai_models(names, effort)
+    return models[0].with_fallbacks(models[1:], exceptions_to_handle=failover)
+
+
+def _openai_models(names: list[str], effort: str):
+    """One runnable per model name (each retries a 5xx once and drops `reasoning_effort` if rejected), and the
+    errors that mean "try the next model"."""
+    import openai
 
     def attempt(name: str):
         plain = _chat_model(name)
@@ -293,7 +299,6 @@ def _openai_runnable(effort: str, quick: bool = False):
         )
         return first.with_fallbacks([first], exceptions_to_handle=(openai.InternalServerError,))
 
-    models = [attempt(name) for name in names]
     failover = (
         openai.RateLimitError,
         openai.InternalServerError,
@@ -301,7 +306,7 @@ def _openai_runnable(effort: str, quick: bool = False):
         openai.NotFoundError,
         openai.BadRequestError,  # Google reports an invalid key as 400
     )
-    return models[0].with_fallbacks(models[1:], exceptions_to_handle=failover)
+    return [attempt(name) for name in names], failover
 
 
 def _anthropic_runnable():
@@ -389,10 +394,101 @@ def _complete(
     return text
 
 
+def _hedged_stream(messages: list[tuple[str, str]], effort: str, config: dict, hedge_seconds: float):
+    """Stream from the first model; if it has not produced a word after `hedge_seconds`, start the next model
+    too and keep whichever speaks first, dropping the other.
+
+    A model that fails (overloaded, rate limited, unknown, timed out) hands over to the next one at once, as
+    in the sequential failover, and a bad key still stops everything. A model that was dropped only stops
+    when its next piece arrives, so it can finish a request in the background.
+    """
+    import queue
+    import threading
+
+    names = [n for n in _models() if not _cooling(n)] or _models()
+    models, failover = _openai_models(names, effort)
+    results: queue.Queue = queue.Queue()
+    stops: list[threading.Event] = []
+
+    def worker(i: int):
+        stop = stops[i]
+        source = models[i].stream(messages, config=config)
+        try:
+            for chunk in source:
+                if stop.is_set():
+                    return
+                if str(chunk.text):  # role-only and non-text chunks carry no words
+                    results.put(("chunk", i, chunk))
+            results.put(("done", i, None))
+        except Exception as exc:  # reported to the consumer, which decides what it means
+            results.put(("error", i, exc))
+        finally:
+            close = getattr(source, "close", None)
+            if close:
+                close()
+
+    active: set[int] = set()
+    started = 0
+    winner: int | None = None
+    deadline = 0.0
+
+    def launch():
+        nonlocal started, deadline
+        stops.append(threading.Event())
+        active.add(started)
+        threading.Thread(target=worker, args=(started,), daemon=True).start()
+        started += 1
+        deadline = time.monotonic() + hedge_seconds
+
+    launch()
+    try:
+        while True:
+            wait = max(0.0, deadline - time.monotonic()) if winner is None and started < len(models) else None
+            try:
+                kind, i, payload = results.get(timeout=wait)
+            except queue.Empty:  # nobody has spoken yet and the next model is waiting: race it
+                log.info("no first word from %s after %.1fs, also starting %s", names[started - 1], hedge_seconds, names[started])
+                launch()
+                continue
+            if i not in active:
+                continue  # a model we already dropped or gave up on
+            if kind == "chunk":
+                if winner is None:
+                    winner = i
+                    for other in active - {i}:
+                        stops[other].set()
+                    active.intersection_update({i})
+                    if i > 0:
+                        log.info("model %s answered first, dropped the slower one", names[i])
+                yield payload
+                continue
+            active.discard(i)
+            if i == winner:
+                if kind == "error":
+                    raise payload
+                return
+            if kind == "error" and not isinstance(payload, failover):
+                raise payload  # a bad key: another model will not fix it
+            failure = payload if kind == "error" else LLMError("the model returned an empty answer")
+            if not active:
+                if started >= len(models):
+                    raise failure
+                launch()
+    finally:
+        for stop in stops:
+            stop.set()
+
+
 def _stream(messages: list[dict], effort: str = "", run_name: str = "answer", *tags: str) -> Iterator[str]:
     produced = False
+    config = _call_config(run_name, *tags)
+    hedge = float(getattr(settings, "LLM_HEDGE_SECONDS", 0) or 0)
+    if settings.LLM_BASE_URL and hedge > 0 and len(_models()) > 1:
+        chunks = _hedged_stream(_as_messages(messages), effort, config, hedge)
+    else:
+        chunks = _runnable(effort).stream(_as_messages(messages), config=config)
     try:
-        for chunk in _runnable(effort).stream(_as_messages(messages), config=_call_config(run_name, *tags)):
+        for chunk in chunks:
             text = str(chunk.text)
             if text:  # role-only and non-text chunks carry no words
                 produced = True

@@ -7,6 +7,7 @@ Behaviour is chosen by model name, so no state is needed:
   cut*      -> streams two tokens, then the connection dies mid-stream
   empty*    -> streams no text at all
   slow*     -> streams normally but 0.5 s per token (to test the Stop button)
+  stall*    -> waits 1.5 s before the first word, then streams normally (to test hedged requests)
   always400* -> 400 "Please pass a valid API key" (Google reports a bad key as 400)
   noeffort* -> 400 when the request carries reasoning_effort, otherwise normal
   nullcontent* / nochoices* -> 200 with content null / an empty choices list (non-streaming)
@@ -77,6 +78,8 @@ class Handler(BaseHTTPRequestHandler):
         messages = body.get("messages", [])
         system = messages[0]["content"] if messages else ""
         last_user = messages[-1]["content"] if messages else ""
+        if model.startswith("stall") and body.get("stream"):
+            time.sleep(1.5)
         if model.startswith("empty"):
             tokens = []
         elif model.startswith("special"):  # awkward characters that must survive JSON, SSE and the DOM

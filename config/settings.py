@@ -145,6 +145,10 @@ LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_FALLBACK_MODELS = os.environ.get("LLM_FALLBACK_MODELS", "")  # comma separated, tried in order
+# Hedged requests: if the model has not produced a first word after this many seconds, the next model is started
+# alongside it and whichever answers first is used (the other is dropped). 0 turns it off. It can use one extra
+# request per slow answer, which matters on a small free quota.
+LLM_HEDGE_SECONDS = float(os.environ.get("LLM_HEDGE_SECONDS", "6"))
 # "Thinking" models (Gemini 3.x) reason before the first word; "minimal" cut the wait from ~3-4 s to ~1.3 s
 # in measurements. Sent as reasoning_effort; a model that rejects it is retried without it. Empty = provider
 # default. The first applies to answers from documents and question rewriting, the second to general answers.

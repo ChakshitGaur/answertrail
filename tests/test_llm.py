@@ -387,3 +387,71 @@ def test_the_http_client_comes_from_the_library_the_openai_sdk_uses():
     model = llm._client("http://127.0.0.1:1/v1", "k", "m", "", (1.0, 2.0))
     assert isinstance(model.http_client, sdk_library.Client)
     assert isinstance(model.http_client.timeout, sdk_library.Timeout)
+
+
+# --- hedged requests: start the next model when the first has not spoken yet ---
+
+
+def stream_text(**kwargs) -> str:
+    return "".join(llm.stream_answer("q", PASSAGES, **kwargs))
+
+
+def test_a_slow_first_model_is_raced_by_the_next_one(settings, llm_settings):
+    """The first model stalls for 1.5 s; after 0.3 s the backup starts and speaks first."""
+    import time
+
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "stall", "good", 0.3
+    started = time.perf_counter()
+    text = stream_text()
+    assert "from good" in text
+    assert time.perf_counter() - started < 1.2, "the answer did not wait for the stalled model"
+    assert sorted(models_asked(llm_settings)) == ["good", "stall"]
+
+
+def test_a_fast_first_model_is_never_raced(settings, llm_settings):
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "good", "backup", 5
+    assert "from good" in stream_text()
+    assert models_asked(llm_settings) == ["good"]
+
+
+def test_hedging_off_waits_for_the_slow_model(settings, llm_settings):
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "stall", "good", 0
+    assert "from stall" in stream_text()
+    assert models_asked(llm_settings) == ["stall"]
+
+
+def test_hedging_needs_a_second_model(settings, llm_settings):
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "stall", "", 0.2
+    assert "from stall" in stream_text()
+    assert models_asked(llm_settings) == ["stall"]
+
+
+def test_a_failing_first_model_hands_over_at_once(settings, llm_settings):
+    """An overloaded model does not make the user wait for the hedge timer."""
+    import time
+
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "busy", "good", 30
+    started = time.perf_counter()
+    assert "from good" in stream_text()
+    assert time.perf_counter() - started < 5
+
+
+def test_a_bad_key_still_stops_everything_when_hedging(settings, llm_settings):
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "denied", "good", 30
+    with pytest.raises(llm.LLMError):
+        stream_text()
+    assert models_asked(llm_settings) == ["denied"]
+
+
+def test_every_model_failing_while_hedging_is_one_clear_error(settings, llm_settings):
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "busy", "busy2,missing", 30
+    with pytest.raises(llm.LLMError):
+        stream_text()
+
+
+def test_the_slow_model_wins_if_the_backup_is_slower_still(settings, llm_settings):
+    """Both are slow: the first to speak is used, and the answer is whole, not a mix of the two."""
+    settings.LLM_MODEL, settings.LLM_FALLBACK_MODELS, settings.LLM_HEDGE_SECONDS = "stall", "stall2", 0.2
+    text = stream_text()
+    assert text.count("Hello") == 1
+    assert "from stall" in text
