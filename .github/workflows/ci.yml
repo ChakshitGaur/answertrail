@@ -66,6 +66,22 @@ jobs:
       - name: Retrieval eval on the messy documents (report only, not a gate)
         run: |
           python manage.py eval_retrieval --dataset eval/messy.json --backend fastembed --show-misses --routing
+      - name: Cutoff calibration on the messy documents (report only, not a gate)
+        # exercises `manage.py calibrate` with the real neural model, and prints the cutoff it would suggest
+        env:
+          EMBEDDING_BACKEND: fastembed
+        run: |
+          python manage.py shell -c "
+          import json
+          from django.contrib.auth import get_user_model
+          from docqa.services.ingest import ingest_document
+          data = json.load(open('eval/messy.json'))
+          user = get_user_model().objects.create_user('calibration')
+          for doc in data['documents']:
+              ingest_document(user, doc['title'], doc['text'])
+          open('/tmp/on_topic.txt', 'w').write('\n'.join(q['q'] for q in data['questions']))
+          "
+          python manage.py calibrate --user calibration --on-topic /tmp/on_topic.txt
 
   docker:
     # the image is what gets deployed, so build it and check that it starts and reports healthy
