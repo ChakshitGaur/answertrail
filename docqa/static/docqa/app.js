@@ -74,9 +74,7 @@
   }
   applyTheme(store.get("theme"));
   $("theme-btn").addEventListener("click", () => {
-    const dark = document.documentElement.dataset.theme
-      ? document.documentElement.dataset.theme === "dark"
-      : matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = document.documentElement.dataset.theme !== "light"; // Aurora is dark unless the light variant was chosen
     const next = dark ? "light" : "dark";
     store.set("theme", next);
     applyTheme(next);
