@@ -193,6 +193,7 @@ long an answer took. Notes:
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `100` | characters per chunk / overlap between chunks |
 | `HYBRID_SEARCH` | `1` | vectors + BM25 keyword search, fused; `0` for vectors only |
 | `NEIGHBOUR_PASSAGES` | `2` | up to this many extra passages per question: chunks next to a hit that match the question, so a section cut across two chunks is not answered from half of it; `0` turns it off |
+| `LLM_HEDGE_SECONDS` | `6` | if the model has no first word after this long, the next `LLM_FALLBACK_MODELS` entry is started too and the first to speak wins; `0` turns it off. A slow answer can cost one extra request, which matters on a small free quota |
 | `LLM_REASONING_EFFORT` | empty | `minimal` recommended: reasoning level for answers from documents and follow-up rewrites |
 | `LLM_REASONING_EFFORT_GENERAL` | empty | the same for general-knowledge answers (leave empty for hard questions) |
 | `PGVECTOR_USE_INDEX` | `0` | `1` lets PostgreSQL use the approximate HNSW index (only for very large collections) |
