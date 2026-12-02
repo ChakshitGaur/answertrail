@@ -238,5 +238,5 @@ select { cursor: pointer; }
 @media (max-width: 800px) { .composer { width: calc(100% - 20px); margin-bottom: 10px; } }
 .empty h2 { display: block; }
 .empty h2::after { display: none; }
-@media (max-width: 800px) { .topbar button:not(.menu) { padding: .3rem .6rem; font-size: .8rem; } .topbar .brand { flex-shrink: 0; } }
+@media (max-width: 800px) { .topbar button:not(.menu) { padding: .3rem .6rem; font-size: .8rem; } }
 @media (max-width: 420px) { #logout-btn { padding: .3rem .5rem; } }
