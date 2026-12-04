@@ -10,6 +10,10 @@ load_dotenv(BASE_DIR / ".env")  # optional local settings and keys; see .env.exa
 _DEV_SECRET_KEY = "dev-insecure-key-change-me"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", _DEV_SECRET_KEY)
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"  # README: set 0 in production
+if "DJANGO_DEBUG" not in os.environ:  # the local-development default; deployments must set DJANGO_DEBUG=0
+    import logging
+    logging.getLogger("django.security").warning(
+        "DJANGO_DEBUG is not set, so DEBUG is ON (fine for local use). Set DJANGO_DEBUG=0 and DJANGO_SECRET_KEY in production.")
 # With DEBUG on, any host is accepted (local use); with DEBUG off, list yours in DJANGO_ALLOWED_HOSTS.
 ALLOWED_HOSTS = [
     h.strip()
