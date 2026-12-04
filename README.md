@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="110" alt="Answer Trail logo"></p>
+
 # Answer Trail
 
 Ask questions about your own documents and get answers that cite the passages they came from.
