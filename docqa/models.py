@@ -101,7 +101,7 @@ class DailyUsage(models.Model):
 class Exchange(models.Model):
     """One question and its answer, saved so the chat is still there after a reload."""
 
-    KEEP_PER_USER = 100  # older ones are removed, so the table cannot grow without limit
+    KEEP_PER_USER = 100  # of the unrated and of the rated each; older ones are removed
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="exchanges")
     question = models.TextField()
@@ -109,6 +109,8 @@ class Exchange(models.Model):
     mode = models.CharField(max_length=12)  # "documents", "general" or "not_found"
     searched_for = models.CharField(max_length=500, blank=True, default="")
     sources = models.JSONField(default=list)  # the passages as they were shown
+    rating = models.SmallIntegerField(default=0)  # 1 thumbs up, -1 thumbs down, 0 not rated
+    in_chat = models.BooleanField(default=True)  # False once "New chat" has cleared a rated answer from the screen
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

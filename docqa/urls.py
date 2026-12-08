@@ -11,6 +11,7 @@ urlpatterns = [
     path("auth/token/", views.LoginView.as_view()),
     path("auth/logout/", views.LogoutView.as_view()),
     path("history/", views.HistoryView.as_view()),
+    path("history/<int:pk>/", views.RatingView.as_view()),
     path("ask/", views.AskView.as_view()),
     path("ask/stream/", views.AskStreamView.as_view()),
     path("", include(router.urls)),

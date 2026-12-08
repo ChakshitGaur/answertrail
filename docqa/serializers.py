@@ -84,7 +84,12 @@ class ExchangeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Exchange
-        fields = ["id", "question", "answer", "mode", "searched_for", "sources", "created_at"]
+        fields = ["id", "question", "answer", "mode", "searched_for", "sources", "rating", "created_at"]
+        read_only_fields = ["rating"]
 
     def validate_searched_for(self, value):
         return value or ""
+
+
+class RatingSerializer(serializers.Serializer):
+    rating = serializers.ChoiceField(choices=[-1, 0, 1])

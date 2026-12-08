@@ -604,7 +604,7 @@
       if (!finished) { hadError = true; showError("The connection closed before the answer finished."); }
       if (!hadError && meta && text.trim()) {
         state.chat.push(...L.memoryPair(question, text, meta.mode));
-        saveExchange({ question, answer: text, mode: meta.mode, searched_for: meta.searched_for, sources });
+        saveExchange({ question, answer: text, mode: meta.mode, searched_for: meta.searched_for, sources }, view);
       }
     } catch (err) {
       paint();
@@ -635,15 +635,36 @@
 
   /* ---------- saved chat ---------- */
 
-  /** Save a finished exchange. A failure only means it will not be there after a reload, so it is not reported. */
-  async function saveExchange(exchange) {
+  const sendJson = (path, method, body) =>
+    api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  /** Save a finished exchange. A failure only means it cannot be rated or reloaded, so it is not reported. */
+  async function saveExchange(exchange, view) {
     try {
-      await api("/api/history/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(exchange),
-      });
+      const resp = await sendJson("/api/history/", "POST", exchange);
+      if (resp.ok) addRating(view, (await resp.json()).id, 0);
     } catch (err) { /* offline: the answer is still on screen */ }
+  }
+
+  /** Thumbs up / down under a saved answer; pressing the chosen one again takes the rating back. */
+  function addRating(view, id, rating) {
+    const choices = [[1, "\u{1F44D}", "Good answer"], [-1, "\u{1F44E}", "Bad answer"]];
+    const buttons = choices.map(([value, icon, label]) => {
+      const button = el("button", { type: "button", class: "rate", text: icon, "aria-label": label, title: label });
+      button.addEventListener("click", async () => {
+        const next = rating === value ? 0 : value;
+        try {
+          const resp = await sendJson("/api/history/" + id + "/", "PATCH", { rating: next });
+          if (!resp.ok) return;
+        } catch (err) { return; }
+        rating = next;
+        show();
+      });
+      return button;
+    });
+    const show = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(rating === choices[i][0])));
+    show();
+    view.tools.append(...buttons);
   }
 
   function savedMessage(item) {
@@ -658,6 +679,7 @@
     renderSources(view, item.sources, item.searched_for || item.question);
     showOrigin(view, item);
     showTools(view, { summary: "", retry: null });
+    addRating(view, item.id, item.rating);
     return [userNode, view.node];
   }
 

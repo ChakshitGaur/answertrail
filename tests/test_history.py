@@ -1,4 +1,8 @@
+import json
+from io import StringIO
+
 import pytest
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from docqa.models import Exchange
@@ -99,3 +103,58 @@ def test_only_the_newest_are_kept(django_user_model, monkeypatch):
         client.post("/api/history/", exchange(question=f"q{i}"), format="json")
 
     assert list(Exchange.objects.values_list("question", flat=True)) == ["q2", "q3", "q4"]
+
+
+def test_rating_an_answer_and_taking_it_back(django_user_model):
+    _, client = make_user(django_user_model, "ana")
+    saved = client.post("/api/history/", exchange(), format="json").json()
+    assert saved["rating"] == 0
+
+    assert client.patch(f"/api/history/{saved['id']}/", {"rating": -1}, format="json").json()["rating"] == -1
+    assert client.get("/api/history/").json()[0]["rating"] == -1
+    assert client.patch(f"/api/history/{saved['id']}/", {"rating": 0}, format="json").json()["rating"] == 0
+    assert client.patch(f"/api/history/{saved['id']}/", {"rating": 5}, format="json").status_code == 400
+
+
+def test_nobody_else_can_rate_my_answer(django_user_model):
+    _, ana = make_user(django_user_model, "ana")
+    _, ben = make_user(django_user_model, "ben")
+    pk = ana.post("/api/history/", exchange(), format="json").json()["id"]
+
+    assert ben.patch(f"/api/history/{pk}/", {"rating": -1}, format="json").status_code == 404
+    assert Exchange.objects.get().rating == 0
+
+
+def test_a_new_chat_keeps_rated_answers_for_review(django_user_model):
+    _, client = make_user(django_user_model, "ana")
+    bad = client.post("/api/history/", exchange(question="bad one"), format="json").json()["id"]
+    client.post("/api/history/", exchange(question="unrated"), format="json")
+    client.patch(f"/api/history/{bad}/", {"rating": -1}, format="json")
+
+    client.delete("/api/history/")
+
+    assert client.get("/api/history/").json() == []
+    assert list(Exchange.objects.values_list("question", "in_chat")) == [("bad one", False)]
+
+
+def test_new_answers_do_not_push_rated_ones_out(django_user_model, monkeypatch):
+    _, client = make_user(django_user_model, "ana")
+    monkeypatch.setattr(Exchange, "KEEP_PER_USER", 2)
+    pk = client.post("/api/history/", exchange(question="rated"), format="json").json()["id"]
+    client.patch(f"/api/history/{pk}/", {"rating": 1}, format="json")
+    for i in range(4):
+        client.post("/api/history/", exchange(question=f"q{i}"), format="json")
+
+    assert list(Exchange.objects.values_list("question", flat=True)) == ["rated", "q2", "q3"]
+
+
+def test_export_lists_thumbs_down_answers(django_user_model):
+    _, client = make_user(django_user_model, "ana")
+    pk = client.post("/api/history/", exchange(question="why?"), format="json").json()["id"]
+    client.post("/api/history/", exchange(question="fine"), format="json")
+    client.patch(f"/api/history/{pk}/", {"rating": -1}, format="json")
+    out = StringIO()
+
+    call_command("export_feedback", stdout=out)
+
+    assert [c["q"] for c in json.loads(out.getvalue())] == ["why?"]

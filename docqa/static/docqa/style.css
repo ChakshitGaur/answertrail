@@ -223,3 +223,4 @@ select { cursor: pointer; }
 .msg.user .bubble { border: 1px solid var(--border); }
 .badge.documents { border: 1px solid rgba(192, 38, 211, .4); }
 select option { background: var(--bg); color: var(--text); }
+.tools button.rate[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-mid); }
