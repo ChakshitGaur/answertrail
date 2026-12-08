@@ -77,7 +77,8 @@ def _check_dim(vectors: list[list[float]]) -> list[list[float]]:
 def embed_passages(texts: list[str]) -> list[list[float]]:
     """Embed document chunks. Backend chosen by settings.EMBEDDING_BACKEND."""
     if settings.EMBEDDING_BACKEND == "fastembed":
-        return _check_dim([v.tolist() for v in _fastembed_model().passage_embed(texts)])
+        vectors = _fastembed_model().passage_embed(texts, batch_size=settings.EMBEDDING_BATCH_SIZE)
+        return _check_dim([v.tolist() for v in vectors])
     return [_hash_embed(t) for t in texts]
 
 

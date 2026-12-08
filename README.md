@@ -192,6 +192,7 @@ long an answer took. Notes:
 |---|---|---|
 | `EMBEDDING_BACKEND` | `hash` | `fastembed` for the neural model (`BAAI/bge-small-en-v1.5`, 384-d) |
 | `EMBEDDING_DIM` | `384` | must match the model; changing it means recreating the chunk table |
+| `EMBEDDING_BATCH_SIZE` | `16` | passages given to the neural model at once; a bigger batch needs much more memory (256 at once peaked near 1.2 GB, 16 near 330 MB) |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `100` | characters per chunk / overlap between chunks |
 | `HYBRID_SEARCH` | `1` | vectors + BM25 keyword search, fused; `0` for vectors only |
 | `NEIGHBOUR_PASSAGES` | `2` | up to this many extra passages per question: chunks next to a hit that match the question, so a section cut across two chunks is not answered from half of it; `0` turns it off |
@@ -345,8 +346,8 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
   thousands of chunks). That is fast for the sizes this app targets (one user's chunks, up to the order of
   100,000). For a very large single collection set `PGVECTOR_USE_INDEX=1`: searches then use the index with
   pgvector 0.8 iterative scans, which reduces but cannot remove the risk of too few results.
-- Ingestion is synchronous (about 26 chunks per second on a laptop, so a 5 MB file can take minutes inside one
-  request), and scanned (image-only) PDFs are rejected because there is no OCR.
+- Indexing is slow for big files (about 26 passages per second on a laptop, so a 5 MB file can take minutes). It
+  runs in the background (see Indexing queue). Scanned (image-only) PDFs are rejected because there is no OCR.
 - Summaries read a spread sample (up to 8-10 passages), so details between the samples are not seen. For a
   specific topic, ask about the topic.
 - The search cache lives in each server process's memory (up to four users or scopes, 50,000 chunks each), so
