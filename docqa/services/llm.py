@@ -565,6 +565,22 @@ def stream_answer(
         yield held
 
 
+JUDGE_PROMPT = (
+    "You check an answer against its source passages. Reply with the single word SUPPORTED if every factual "
+    "claim in the answer is stated in the passages, otherwise the single word UNSUPPORTED."
+)
+
+
+def is_supported(answer_text: str, passages: list[str]) -> bool:
+    """Ask the model whether every claim in an answer is backed by the passages (used by the answer evaluation)."""
+    messages = [
+        {"role": "system", "content": JUDGE_PROMPT},
+        {"role": "user", "content": _build_prompt(f"Is this answer supported?\n{answer_text}", passages)},
+    ]
+    reply = _complete(messages, settings.LLM_REASONING_EFFORT, "judge_answer", "evaluation")
+    return reply.strip().strip(".*").upper().startswith("SUPPORTED")
+
+
 def condense_question(question: str, history: list[dict] | None) -> str:
     """Turn a follow-up ("and his projects?") into a standalone search query using the chat history.
 
