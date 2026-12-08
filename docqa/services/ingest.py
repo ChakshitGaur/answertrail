@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from docqa.models import Chunk, Document
 from docqa.services.chunking import chunk_pages
+from docqa.services.docx import DocxError, docx_text
 from docqa.services.embeddings import embed_passages
 
 log = logging.getLogger(__name__)
@@ -45,9 +46,14 @@ def extract_text(filename: str, data: bytes) -> str:
                 "Run it through OCR first, or upload a text version."
             )
         return text
+    if name.endswith(".docx"):
+        try:
+            return docx_text(data)
+        except DocxError as exc:
+            raise IngestError(f"Could not read Word file: {exc}") from exc
     if name.endswith((".txt", ".md")):
         return _decode(data).replace("\f", "\n")  # only PDF pages may be marked with form feeds
-    raise IngestError("Unsupported file type; use .pdf, .txt or .md")
+    raise IngestError("Unsupported file type; use .pdf, .docx, .txt or .md")
 
 
 def _clean(value: str) -> str:

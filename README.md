@@ -4,7 +4,7 @@
 
 Ask questions about your own documents and get answers that cite the passages they came from.
 
-Upload PDF, TXT or Markdown files, then chat with them in the browser. The app finds the most relevant
+Upload PDF, Word (.docx), TXT or Markdown files, then chat with them in the browser. The app finds the most relevant
 passages with vector search, sends only those to a language model, and streams back an answer with
 clickable citations, so every claim can be checked against its source.
 
@@ -41,7 +41,7 @@ On Windows, `scripts/start.ps1` asks for your key (hidden), starts the server an
 
 ## Using it
 
-Upload PDF, TXT or Markdown files, then ask. Click a suggestion, or try: "summarize this document", "what
+Upload PDF, Word (.docx), TXT or Markdown files, then ask. Click a suggestion, or try: "summarize this document", "what
 are the key points?", then a follow-up such as "and the second one?". Click a `[1]` to see the exact passage,
 with your question's words highlighted. **Copy** copies an answer, **Try again** re-asks after an error,
 **Stop** (or Esc) ends an answer, **New chat** clears the memory. `/` or Ctrl+K focuses the question box.
@@ -233,7 +233,7 @@ Put it behind HTTPS and set `DJANGO_SECURE=1`. HSTS preload and include-subdomai
 |---|---|---|
 | POST | `/api/auth/register/` | `{username, password}` -> `{token}` |
 | POST | `/api/auth/token/` | login -> `{token}` |
-| POST | `/api/documents/` | multipart `file` (.pdf/.txt/.md) or JSON `{title, text}` -> `202` with `status: "processing"` (poll `GET /api/documents/` until `ready` or `failed`) |
+| POST | `/api/documents/` | multipart `file` (.pdf/.docx/.txt/.md) or JSON `{title, text}` -> `202` with `status: "processing"` (poll `GET /api/documents/` until `ready` or `failed`) |
 | GET | `/api/documents/`, `/api/documents/<id>/` | own documents only |
 | DELETE | `/api/documents/<id>/` | removes its chunks too |
 | PATCH | `/api/documents/<id>/` | `{title}`: rename |
@@ -357,6 +357,8 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
   specific topic, ask about the topic.
 - The search cache lives in each server process's memory (up to four users or scopes, 50,000 chunks each), so
   several server workers each keep their own copy.
+- Word files: body text and tables are read; headers, footers, footnotes and comments are not, and there are no page
+  numbers. Old `.doc` files are not supported.
 - There is one saved chat per user (the last 50 exchanges are shown, 100 kept), not a list of conversations. API calls to
   `/api/ask/` are not saved; the web page saves what it showed. Saved answers can still quote a deleted document.
 - New chat deletes unrated answers; rated ones are kept for review (the newest 100) until their account is removed.
