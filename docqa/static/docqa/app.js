@@ -738,10 +738,27 @@
   }
   $("input").addEventListener("input", autoGrow);
 
+  /* ---------- statistics ---------- */
+
+  $("stats-btn").addEventListener("click", async () => {
+    const list = $("stats-list");
+    list.replaceChildren(el("dt", { text: "Loading..." }));
+    toggleDrawer(false);
+    $("stats").showModal();
+    try {
+      const resp = await api("/api/stats/");
+      if (!resp.ok) return list.replaceChildren(el("dt", { text: await readError(resp) }));
+      const rows = L.statsRows(await resp.json());
+      list.replaceChildren(...rows.flatMap(([label, value]) => [el("dt", { text: label }), el("dd", { text: value })]));
+    } catch (err) {
+      list.replaceChildren(el("dt", { text: "Could not reach the server." }));
+    }
+  });
+
   /* ---------- keyboard shortcuts ---------- */
 
   document.addEventListener("keydown", (e) => {
-    if ($("app").hidden) return;
+    if ($("app").hidden || $("stats").open) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (e.key === "Escape" && state.controller) state.controller.abort();
     else if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {

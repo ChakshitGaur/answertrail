@@ -224,3 +224,10 @@ select { cursor: pointer; }
 .badge.documents { border: 1px solid rgba(192, 38, 211, .4); }
 select option { background: var(--bg); color: var(--text); }
 .tools button.rate[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-mid); }
+.stats-btn { margin-top: 12px; width: 100%; }
+dialog.stats { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 14px; }
+dialog.stats::backdrop { background: rgba(0, 0, 0, .6); }
+dialog.stats h2 { margin: 0 0 4px; font-size: 1.1rem; }
+dialog.stats dl { margin: 12px 0 16px; }
+dialog.stats dt { font-size: .8rem; color: var(--muted); }
+dialog.stats dd { margin: 0 0 10px; overflow-wrap: anywhere; }

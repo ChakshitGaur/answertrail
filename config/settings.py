@@ -205,5 +205,8 @@ INGEST_MAX_ATTEMPTS = int(os.environ.get("INGEST_MAX_ATTEMPTS", "3"))  # then th
 INGEST_POLL_SECONDS = int(os.environ.get("INGEST_POLL_SECONDS", "5"))  # how often an idle worker looks for work
 # Each question that reaches the language model costs money on a paid key. A user can send at most this many
 # per UTC day (0 = no limit); questions answered without the model (not found, passages only) do not count.
+# Prices of your model per million tokens, in your currency, so the statistics screen can estimate cost. 0 = not shown.
+PRICE_INPUT_PER_MTOK = float(os.environ.get("PRICE_INPUT_PER_MTOK", "0"))
+PRICE_OUTPUT_PER_MTOK = float(os.environ.get("PRICE_OUTPUT_PER_MTOK", "0"))
 DAILY_MODEL_QUESTIONS = int(os.environ.get("DAILY_MODEL_QUESTIONS", "300"))
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))

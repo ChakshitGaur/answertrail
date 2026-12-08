@@ -1,6 +1,7 @@
 import logging
 import re
 import time
+from contextvars import ContextVar
 from collections.abc import Iterator
 from functools import lru_cache
 
@@ -337,9 +338,36 @@ def warm_up() -> float | None:
     return time.perf_counter() - started
 
 
+# While set to a dict, the next answer writes the name of the model that wrote it to dict["model"].
+answered_by: ContextVar[dict | None] = ContextVar("answered_by", default=None)
+
+
+def _model_recorder(note: dict):
+    """A callback noting which model spoke first (with failover or hedging it is not always the first choice)."""
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class Recorder(BaseCallbackHandler):
+        def __init__(self):
+            self.names: dict = {}
+
+        def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
+            self.names[run_id] = (kwargs.get("invocation_params") or {}).get("model") or ""
+
+        def on_llm_new_token(self, token, *, run_id, **kwargs):
+            if token:
+                note.setdefault("model", self.names.get(run_id, ""))
+
+        def on_llm_end(self, response, *, run_id, **kwargs):
+            note.setdefault("model", self.names.get(run_id, ""))
+
+    return Recorder()
+
+
 def _call_config(run_name: str, *tags: str) -> dict:
     """How the call is labelled in LangSmith (no effect unless tracing is on), and who logs its timing."""
-    return {"run_name": run_name, "tags": list(tags), "callbacks": [_call_log()]}
+    note = answered_by.get()
+    callbacks = [_call_log()] + ([_model_recorder(note)] if note is not None else [])
+    return {"run_name": run_name, "tags": list(tags), "callbacks": callbacks}
 
 
 def _llm_error(exc: Exception, produced: bool = False) -> LLMError:
