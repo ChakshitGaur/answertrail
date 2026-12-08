@@ -1,0 +1,4 @@
+# Optional: read scanned (image-only) PDFs. pip install -r requirements-ocr.txt
+# Needs several hundred MB of memory while it works, so the Docker image leaves it out.
+rapidocr>=3.10,<4
+pypdfium2>=5

@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: pip install -r requirements-ml.txt pytest-cov
+      - run: pip install -r requirements-ml.txt -r requirements-ocr.txt pytest-cov
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: pytest -q --cov=docqa --cov=config --cov-report=term-missing

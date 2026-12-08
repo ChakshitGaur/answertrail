@@ -8,6 +8,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from docqa.models import Chunk, Document
+from docqa.services import ocr
 from docqa.services.chunking import chunk_pages
 from docqa.services.docx import DocxError, docx_text
 from docqa.services.embeddings import embed_passages
@@ -29,6 +30,27 @@ def _decode(data: bytes) -> str:
         return data.decode("cp1252", errors="replace")  # Windows "ANSI": covers Latin-1 accents and smart quotes
 
 
+def _paged(pages) -> str:
+    """Every page ends with a form feed, which is how page numbers survive into the stored text."""
+    return "".join(page.replace("\f", " ") + "\n\f" for page in pages)
+
+
+def _read_scan(data: bytes) -> str:
+    """The text of a PDF that has none to select, if OCR is installed."""
+    if not ocr.available():
+        raise IngestError(
+            "This PDF has no selectable text; it is probably a scan (an image of pages). "
+            "Run it through OCR first, or upload a text version."
+        )
+    try:
+        text = _paged(ocr.pdf_pages(data))
+    except ocr.OcrError as exc:
+        raise IngestError(f"This PDF has no selectable text, and {exc}") from exc
+    if not text.strip():
+        raise IngestError("This PDF has no selectable text, and none could be read from its pages even with OCR.")
+    return text
+
+
 def extract_text(filename: str, data: bytes) -> str:
     name = filename.lower()
     if name.endswith(".pdf"):
@@ -36,16 +58,10 @@ def extract_text(filename: str, data: bytes) -> str:
 
         try:
             reader = PdfReader(io.BytesIO(data))
-            # every page ends with a form feed, which is how page numbers survive into the stored text
-            text = "".join((page.extract_text() or "").replace("\f", " ") + "\n\f" for page in reader.pages)
+            text = _paged(page.extract_text() or "" for page in reader.pages)
         except Exception as exc:
             raise IngestError(f"Could not read PDF: {exc}") from exc
-        if not text.strip():
-            raise IngestError(
-                "This PDF has no selectable text; it is probably a scan (an image of pages). "
-                "Run it through OCR first, or upload a text version."
-            )
-        return text
+        return text if text.strip() else _read_scan(data)
     if name.endswith(".docx"):
         try:
             return docx_text(data)

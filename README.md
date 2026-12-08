@@ -12,6 +12,7 @@ clickable citations, so every claim can be checked against its source.
 - **Re-ranking**: a cross-encoder reads the question with each candidate passage and puts the answering one first more often (see Retrieval eval)
 - **Three answer modes**: *Documents only* (cited, or "not found"), *Auto* (documents when they cover the question, otherwise general knowledge, clearly labelled), and *General chat*
 - **Page numbers**: passages from a PDF are cited with their page, so you can open the file and check (PDFs added before this feature need uploading again)
+- **Scanned PDFs** (optional): `pip install -r requirements-ocr.txt` and image-only PDFs are read with OCR, page numbers included
 - **Saved chat**: the conversation is still there after a reload or on another device; New chat clears it, and deleting a document removes its passages from saved answers
 - **Feedback**: thumbs up or down on any answer; `python manage.py export_feedback` lists the bad ones as raw material for new test questions
 - **Conversation memory**: follow-ups like "and the window?" are rewritten into standalone searches
@@ -197,6 +198,7 @@ long an answer took. Notes:
 | `EMBEDDING_BACKEND` | `hash` | `fastembed` for the neural model (`BAAI/bge-small-en-v1.5`, 384-d) |
 | `EMBEDDING_DIM` | `384` | must match the model; changing it means recreating the chunk table |
 | `EMBEDDING_BATCH_SIZE` | `16` | passages given to the neural model at once; a bigger batch needs much more memory (256 at once peaked near 1.2 GB, 16 near 330 MB) |
+| `OCR` / `OCR_MAX_PAGES` | `1` / `10` | read PDFs that have no selectable text (only if `requirements-ocr.txt` is installed), up to this many pages |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `100` | characters per chunk / overlap between chunks |
 | `RERANK` | `1` | a cross-encoder re-orders the best candidates (neural embeddings only). Needs about 140 MB more memory (about 470 MB in all in a laptop test): set `0` on a 512 MB server |
 | `RERANK_MODEL` / `RERANK_CANDIDATES` | `Xenova/ms-marco-MiniLM-L-6-v2` / `10` | the re-ranking model (about 80 MB, downloaded once) and how many passages it chooses from |
@@ -364,11 +366,14 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
   100,000). For a very large single collection set `PGVECTOR_USE_INDEX=1`: searches then use the index with
   pgvector 0.8 iterative scans, which reduces but cannot remove the risk of too few results.
 - Indexing is slow for big files (about 26 passages per second on a laptop, so a 5 MB file can take minutes). It
-  runs in the background (see Indexing queue). Scanned (image-only) PDFs are rejected because there is no OCR.
+  runs in the background (see Indexing queue). Scanned (image-only) PDFs need the optional OCR below.
 - Summaries read a spread sample (up to 8-10 passages), so details between the samples are not seen. For a
   specific topic, ask about the topic.
 - The search cache lives in each server process's memory (up to four users or scopes, 50,000 chunks each), so
   several server workers each keep their own copy.
+- OCR runs only when a PDF has no selectable text at all (a scanned page inside an ordinary PDF is skipped), inside the
+  upload request. It is not in the Docker image: it can need several hundred MB more memory while it works. Tried on
+  clean generated pages only, not on real photographed or skewed scans.
 - Word files: body text and tables are read; headers, footers, footnotes and comments are not, and there are no page
   numbers. Old `.doc` files are not supported.
 - There is one saved chat per user (the last 50 exchanges are shown, 100 kept), not a list of conversations. API calls to
