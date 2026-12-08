@@ -32,11 +32,12 @@ class DocqaConfig(AppConfig):
 
 
 def _warm_up():
-    from docqa.services import embeddings, llm
+    from docqa.services import embeddings, llm, rerank
 
     seconds = embeddings.warm_up()
     if seconds is not None:
         log.info("embedding model ready in %.1fs", seconds)
+    rerank.warm_up()
     seconds = llm.warm_up()
     if seconds is not None:
         log.info("language model client ready in %.1fs", seconds)

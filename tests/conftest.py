@@ -23,6 +23,7 @@ def isolated_from_local_config(settings, monkeypatch):
     settings.LLM_BASE_URL = settings.LLM_API_KEY = settings.LLM_MODEL = settings.LLM_FALLBACK_MODELS = ""
     settings.ANTHROPIC_API_KEY = ""
     settings.LLM_HEDGE_SECONDS = 0  # hedging has its own tests
+    settings.RERANK = False  # re-ranking too: the other tests are about the search stage itself
     settings.EMBEDDING_BACKEND = "hash"
     # the hash embedder's scores are tiny, so by default no cutoff; routing tests set their own
     settings.RELEVANCE_THRESHOLD = -1.0

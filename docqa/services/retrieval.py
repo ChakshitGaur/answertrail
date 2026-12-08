@@ -14,6 +14,7 @@ from django.db.models import Count, FloatField, Max, Q, Sum
 from django.db.models.expressions import RawSQL
 
 from docqa.models import Chunk, Document
+from docqa.services import rerank
 from docqa.services.embeddings import embed_query, tokenize
 
 log = logging.getLogger(__name__)
@@ -218,16 +219,18 @@ def search_ex(
     query = embed_query(question)
     key = (user.pk, document_id)
     use_hybrid = settings.HYBRID_SEARCH if hybrid is None else hybrid
+    # with a re-ranker, search picks more candidates than asked for and the re-ranker chooses among them
+    wanted = max(top_k, settings.RERANK_CANDIDATES) if rerank.enabled() else top_k
 
     if not use_hybrid:
-        hits = _vector_hits(chunks, key, query, top_k)
-        return SearchResult(hits, hits[0].score if hits else 0.0, query)
+        hits = _vector_hits(chunks, key, query, wanted)
+        return SearchResult(_reranked(question, hits, top_k), hits[0].score if hits else 0.0, query)
 
     pool = max(top_k * 5, 20)
     vector_hits = _vector_hits(chunks, key, query, pool)
     best = vector_hits[0].score if vector_hits else 0.0
     keyword_chunks = _keyword_hits(chunks, key, question, pool)
-    fused_ids = _fuse([[h.chunk.id for h in vector_hits], [c.id for c in keyword_chunks]])[:top_k]
+    fused_ids = _fuse([[h.chunk.id for h in vector_hits], [c.id for c in keyword_chunks]])[:wanted]
 
     by_id = {h.chunk.id: h for h in vector_hits}
     extra = {c.id: c for c in keyword_chunks if c.id not in by_id}
@@ -235,7 +238,18 @@ def search_ex(
         q = np.array(query, dtype=np.float32)
         for chunk_id, embedding in Chunk.objects.filter(id__in=extra).values_list("id", "embedding"):
             by_id[chunk_id] = Hit(chunk=extra[chunk_id], score=float(np.array(embedding, dtype=np.float32) @ q))
-    return SearchResult([by_id[i] for i in fused_ids], best, query)
+    return SearchResult(_reranked(question, [by_id[i] for i in fused_ids], top_k), best, query)
+
+
+def _reranked(question: str, hits: list[Hit], top_k: int) -> list[Hit]:
+    """The best `top_k` of the candidates by the cross-encoder; without one, the first `top_k` as they came.
+
+    `Hit.score` stays the cosine similarity, so relevance cutoffs keep their scale.
+    """
+    scores = rerank.scores(question, [h.chunk.text for h in hits]) if rerank.enabled() and len(hits) > 1 else None
+    if scores is not None:
+        hits = [hit for _, hit in sorted(zip(scores, hits), key=lambda pair: -pair[0])]
+    return hits[:top_k]
 
 
 def add_neighbours(result: SearchResult, limit: int) -> list[Hit]:

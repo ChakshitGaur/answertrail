@@ -168,6 +168,12 @@ EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "384"))  # bge-small-en-v1.5
 # near 1.2 GB, in batches of 16 near 330 MB, which fits a 512 MB server.
 EMBEDDING_BATCH_SIZE = max(1, int(os.environ.get("EMBEDDING_BATCH_SIZE", "16")))
 HYBRID_SEARCH = os.environ.get("HYBRID_SEARCH", "1") == "1"  # vectors + BM25 keywords, fused
+# A cross-encoder re-orders the best candidates (neural embedder only). On the evaluation sets it moved the answering
+# passage to first place far more often (0.915 -> 0.979 and 0.793 -> 0.897), for 0.15-0.25 s per question on a laptop
+# and about 140 MB more memory. Set RERANK=0 on a server with little memory.
+RERANK = os.environ.get("RERANK", "1") == "1"
+RERANK_MODEL = os.environ.get("RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
+RERANK_CANDIDATES = int(os.environ.get("RERANK_CANDIDATES", "10"))  # 20 scored the same and took twice as long
 # Up to this many extra passages per question: the chunks next to a hit that best match the question, so a
 # section cut across two chunks is not answered from half of it. 0 turns it off.
 # A hit scoring below this fraction of the best hit's similarity is dropped from the passages and citations
