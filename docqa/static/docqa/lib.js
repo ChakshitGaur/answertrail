@@ -222,6 +222,14 @@
 
   const SUGGESTIONS = ["Summarize this document", "What are the key points?", "List the main topics covered"];
 
+  /** "page 3" or "pages 3-4" for a passage from a PDF; empty for one without page numbers. */
+  function pageLabel(source) {
+    if (!source.page) return "";
+    return source.page_end && source.page_end !== source.page
+      ? "pages " + source.page + "-" + source.page_end
+      : "page " + source.page;
+  }
+
   function plural(count, word) {
     return `${count} ${word}${count === 1 ? "" : "s"}`;
   }
@@ -265,6 +273,6 @@
   return {
     FALLBACK_PREFIX, MAX_UPLOAD_BYTES, HISTORY_MAX_MESSAGES, MODE_HELP, SUGGESTIONS,
     escapeHtml, stripFallback, renderAnswer, queryTerms, highlight, parseSSE, apiErrorMessage,
-    validateUpload, formatBytes, plural, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
+    validateUpload, formatBytes, plural, pageLabel, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
   };
 });

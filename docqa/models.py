@@ -73,6 +73,9 @@ class Chunk(models.Model):
     )
     index = models.PositiveIntegerField()
     text = models.TextField()
+    # first and last PDF page the passage comes from; empty for other files and for documents added before this
+    page = models.PositiveIntegerField(null=True, blank=True)
+    page_end = models.PositiveIntegerField(null=True, blank=True)
     embedding = EmbeddingField()
 
     class Meta:
