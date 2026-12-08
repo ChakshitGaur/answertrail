@@ -23,6 +23,7 @@ from docqa.serializers import (
     DocumentSerializer,
     DocumentUploadSerializer,
     ExchangeSerializer,
+    RatingSerializer,
     RegisterSerializer,
 )
 from docqa.services import history, ingest, llm, retrieval, routing, usage
@@ -156,7 +157,7 @@ class HistoryView(APIView):
     """The saved chat: GET it, POST a finished exchange, DELETE to start a new one."""
 
     def get(self, request):
-        newest = Exchange.objects.filter(user=request.user).order_by("-id")[: history.SHOWN]
+        newest = Exchange.objects.filter(user=request.user, in_chat=True).order_by("-id")[: history.SHOWN]
         return Response(ExchangeSerializer(reversed(list(newest)), many=True).data)
 
     def post(self, request):
@@ -166,8 +167,20 @@ class HistoryView(APIView):
         return Response(ExchangeSerializer(exchange).data, status=status.HTTP_201_CREATED)
 
     def delete(self, request):
-        Exchange.objects.filter(user=request.user).delete()
+        history.start_new_chat(request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RatingView(APIView):
+    """PATCH {rating: 1 | -1 | 0} on one of your own saved answers."""
+
+    def patch(self, request, pk):
+        ser = RatingSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        mine = Exchange.objects.filter(user=request.user, pk=pk)
+        if not mine.update(rating=ser.validated_data["rating"]):
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(ExchangeSerializer(mine.get()).data)
 
 
 def _sse(event: str, data: dict) -> str:

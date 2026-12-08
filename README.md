@@ -12,6 +12,7 @@ clickable citations, so every claim can be checked against its source.
 - **Three answer modes**: *Documents only* (cited, or "not found"), *Auto* (documents when they cover the question, otherwise general knowledge, clearly labelled), and *General chat*
 - **Page numbers**: passages from a PDF are cited with their page, so you can open the file and check (PDFs added before this feature need uploading again)
 - **Saved chat**: the conversation is still there after a reload or on another device; New chat clears it, and deleting a document removes its passages from saved answers
+- **Feedback**: thumbs up or down on any answer; `python manage.py export_feedback` lists the bad ones as raw material for new test questions
 - **Conversation memory**: follow-ups like "and the window?" are rewritten into standalone searches
 - **Summaries that work**: "summarize this document" and "what are the key points?" read passages spread across the document, since no single passage resembles such a request
 - **Fast**: the model's reasoning is turned down (first word in about 1.3 s instead of 3-4 s), the search model loads at startup, and search takes about 10-20 ms per question however large the collection (see Speed)
@@ -238,6 +239,7 @@ Put it behind HTTPS and set `DJANGO_SECURE=1`. HSTS preload and include-subdomai
 | PATCH | `/api/documents/<id>/` | `{title}`: rename |
 | POST | `/api/documents/<id>/reindex/` | split and embed the stored text again with the current chunk size and embedding model (`202` while it runs, then `status` is `ready`). Only for documents added after this feature (`reindexable: true`); older ones must be uploaded again. A failed re-index keeps the old passages |
 | GET / POST / DELETE | `/api/history/` | the saved chat: read it, add a finished exchange `{question, answer, mode, sources?}`, or clear it |
+| PATCH | `/api/history/<id>/` | `{rating: 1 \| -1 \| 0}` on your own saved answer |
 | POST | `/api/ask/` | `{question, mode?, history?, document_id?, top_k?}` -> `{answer, sources[], mode, searched_for, best_similarity}`; a source from a PDF has `page` and `page_end` (otherwise null) |
 | POST | `/api/ask/stream/` | same input; Server-Sent Events: `sources` (with `mode`, `searched_for`, `best_similarity`), then `token` pieces, then `done` or `error` |
 
@@ -357,6 +359,7 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
   several server workers each keep their own copy.
 - There is one saved chat per user (the last 50 exchanges are shown, 100 kept), not a list of conversations. API calls to
   `/api/ask/` are not saved; the web page saves what it showed. Saved answers can still quote a deleted document.
+- New chat deletes unrated answers; rated ones are kept for review (the newest 100) until their account is removed.
 - Free model tiers have quotas. When one is used up the app falls back to the next model and, if all fail,
   says so with the provider's message.
 

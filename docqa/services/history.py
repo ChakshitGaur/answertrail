@@ -20,9 +20,18 @@ def save(user, data: dict) -> Exchange:
         if source["document_id"] not in own:  # deleted while the answer was being written
             source.update(document_title=REMOVED_TITLE, text=REMOVED_TEXT, page=None, page_end=None)
     exchange = Exchange.objects.create(user=user, **{**data, "sources": sources})
-    keep = Exchange.objects.filter(user=user).order_by("-id").values_list("pk", flat=True)[: Exchange.KEEP_PER_USER]
-    Exchange.objects.filter(user=user).exclude(pk__in=list(keep)).delete()
+    mine = Exchange.objects.filter(user=user)
+    for group in (mine.filter(rating=0), mine.exclude(rating=0)):  # rated answers are not pushed out by new ones
+        keep = list(group.order_by("-id").values_list("pk", flat=True)[: Exchange.KEEP_PER_USER])
+        group.exclude(pk__in=keep).delete()
     return exchange
+
+
+def start_new_chat(user) -> None:
+    """Clear the chat. Unrated answers are deleted; rated ones leave the screen but stay for review."""
+    mine = Exchange.objects.filter(user=user)
+    mine.filter(rating=0).delete()
+    mine.update(in_chat=False)
 
 
 def forget_document(document: Document) -> None:
