@@ -1,8 +1,8 @@
 import logging
 import re
 import time
-from contextvars import ContextVar
 from collections.abc import Iterator
+from contextvars import ContextVar
 from functools import lru_cache
 
 from django.conf import settings
