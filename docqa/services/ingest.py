@@ -8,7 +8,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from docqa.models import Chunk, Document
-from docqa.services.chunking import chunk_text
+from docqa.services.chunking import chunk_pages
 from docqa.services.embeddings import embed_passages
 
 log = logging.getLogger(__name__)
@@ -35,7 +35,8 @@ def extract_text(filename: str, data: bytes) -> str:
 
         try:
             reader = PdfReader(io.BytesIO(data))
-            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+            # every page ends with a form feed, which is how page numbers survive into the stored text
+            text = "".join((page.extract_text() or "").replace("\f", " ") + "\n\f" for page in reader.pages)
         except Exception as exc:
             raise IngestError(f"Could not read PDF: {exc}") from exc
         if not text.strip():
@@ -45,7 +46,7 @@ def extract_text(filename: str, data: bytes) -> str:
             )
         return text
     if name.endswith((".txt", ".md")):
-        return _decode(data)
+        return _decode(data).replace("\f", "\n")  # only PDF pages may be marked with form feeds
     raise IngestError("Unsupported file type; use .pdf, .txt or .md")
 
 
@@ -54,26 +55,30 @@ def _clean(value: str) -> str:
     return value.replace(chr(0), "")
 
 
-def _prepare(title: str, text: str) -> tuple[str, list[str]]:
+Passage = tuple[str, int | None, int | None]  # text, first page, last page (pages only for PDFs)
+
+
+def _prepare(title: str, text: str) -> tuple[str, list[Passage]]:
     """The cheap checks and the split into passages; raises IngestError for a document that cannot be indexed."""
     title = _clean(title).strip()[:255] or "Untitled"
-    pieces = chunk_text(_clean(text), settings.CHUNK_SIZE, settings.CHUNK_OVERLAP)
-    if not pieces or not any(ch.isalnum() for ch in "".join(pieces)):
+    pieces = chunk_pages(_clean(text), settings.CHUNK_SIZE, settings.CHUNK_OVERLAP)
+    if not pieces or not any(ch.isalnum() for piece, _, _ in pieces for ch in piece):
         raise IngestError("Document contains no extractable text")
     return title, pieces
 
 
-def _store_chunks(doc: Document, pieces: list[str]) -> None:
+def _store_chunks(doc: Document, pieces: list[Passage]) -> None:
     """Embed the passages and make them the document's chunks, replacing any it had; then mark it ready.
 
     The embedding happens first and the swap is one transaction, so a document being re-indexed keeps its old
     passages (and stays searchable) until the new ones are complete.
     """
-    vectors = embed_passages(pieces)
+    vectors = embed_passages([text for text, _, _ in pieces])
     with transaction.atomic():
         doc.chunks.all().delete()
         Chunk.objects.bulk_create(
-            Chunk(document=doc, index=i, text=p, embedding=v) for i, (p, v) in enumerate(zip(pieces, vectors))
+            Chunk(document=doc, index=i, text=text, page=page, page_end=page_end, embedding=v)
+            for i, ((text, page, page_end), v) in enumerate(zip(pieces, vectors))
         )
         Document.objects.filter(pk=doc.pk).update(status="ready", error="")
     doc.status = "ready"

@@ -424,7 +424,7 @@
       passage.innerHTML = L.highlight(s.text, query); // escaped by highlight(); only <mark> is added
       return el("li", { class: "source", "data-n": String(s.n) },
         el("header", {}, "[" + s.n + "] " + s.document_title + " ",
-          el("span", { text: "· passage " + (s.chunk_index + 1) + " · " + (typeof s.score === "number" ? "similarity " + s.score.toFixed(2) : "sampled from the document") })),
+          el("span", { text: "· " + (L.pageLabel(s) || "passage " + (s.chunk_index + 1)) + " · " + (typeof s.score === "number" ? "similarity " + s.score.toFixed(2) : "sampled from the document") })),
         passage);
     });
   }

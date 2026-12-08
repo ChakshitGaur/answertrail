@@ -136,7 +136,7 @@ class DocumentViewSet(
                 text = extract_text(upload.name, upload.read())
                 title = ser.validated_data.get("title") or upload.name
             else:
-                text = ser.validated_data["text"]
+                text = ser.validated_data["text"].replace("\f", "\n")  # pasted text has no pages
                 title = ser.validated_data["title"]
             doc = start_ingest(request.user, title, text)
         except IngestError as exc:

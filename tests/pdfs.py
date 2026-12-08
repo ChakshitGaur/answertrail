@@ -2,7 +2,7 @@
 
 import io
 
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 
 
 def text_pdf(text: str = "Hello PDF world") -> bytes:
@@ -26,6 +26,19 @@ def text_pdf(text: str = "Hello PDF world") -> bytes:
         out += b"%010d 00000 n \n" % offset
     out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, xref)
     return bytes(out)
+
+
+def paged_pdf(pages: list[str]) -> bytes:
+    """A PDF with one page per string (an empty string gives a page without text)."""
+    writer = PdfWriter()
+    for text in pages:
+        if text:
+            writer.append(PdfReader(io.BytesIO(text_pdf(text))))
+        else:
+            writer.add_blank_page(300, 100)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def blank_pdf(password: str | None = None) -> bytes:

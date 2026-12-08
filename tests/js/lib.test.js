@@ -170,3 +170,10 @@ test("formatBytes", () => {
   assert.equal(L.formatBytes(40000), "39 KB");
   assert.equal(L.formatBytes(5 * 1024 * 1024), "5.0 MB");
 });
+
+test("pageLabel names one page, a range, or nothing", () => {
+  assert.equal(L.pageLabel({ page: 3, page_end: 3 }), "page 3");
+  assert.equal(L.pageLabel({ page: 3, page_end: 4 }), "pages 3-4");
+  assert.equal(L.pageLabel({ page: null, page_end: null }), "");
+  assert.equal(L.pageLabel({}), "");
+});

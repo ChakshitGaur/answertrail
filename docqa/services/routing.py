@@ -50,6 +50,8 @@ def sources_payload(hits) -> list[dict]:
             "document_id": h.chunk.document_id,
             "document_title": h.chunk.document.title,
             "chunk_index": h.chunk.index,
+            "page": h.chunk.page,
+            "page_end": h.chunk.page_end,
             "score": None if h.score is None else round(h.score, 4),
             "text": h.chunk.text,
         }
