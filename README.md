@@ -298,7 +298,7 @@ What this shows, and what it doesn't:
 - The keyword questions were written to test hybrid search and there are only 12, so this is evidence, not
   proof. The dataset is small and written by the project author, and the chunk size and relevance cutoff
   were chosen on it. Treat the numbers as a regression guard rather than a benchmark.
-- Not done: a cross-encoder re-ranker, and an evaluation of answer faithfulness.
+- Not done: a cross-encoder re-ranker. Answers themselves are measured separately (see Answer quality).
 
 Chunking mattered: with fixed 800-character windows, the definition of "inheritance" in a 34-page Python
 guide ranked 12th, because it sat at the end of a chunk dominated by an unrelated code example. With
@@ -334,7 +334,7 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
 
 ## Known limits
 
-- Answer quality (faithfulness to the sources) is not evaluated, only retrieval and routing.
+- Answer quality is measured only on a small, clean, self-written set (see Answer quality).
 - Auto routing starts with a similarity cutoff. An unrelated question that passes it is caught by the model
   check, but a vague on-topic question that falls *below* it never reaches the documents and gets a general
   answer. The badge always says which happened; Documents-only mode avoids it.
@@ -356,6 +356,28 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
 - Chat history lives in the browser tab only and is lost on reload.
 - Free model tiers have quotas. When one is used up the app falls back to the next model and, if all fail,
   says so with the provider's message.
+
+## Answer quality
+
+`python manage.py eval_answers --backend fastembed` asks the configured model 50 questions about the policy
+documents in `eval/dataset.json` and checks the replies (`eval/answers.json`): do answerable questions state the
+right facts, does the cited passage contain them, and are questions the documents cannot answer refused? The checks
+are text matching, so each question costs at most one model call. `--judge` adds a second call that asks the model
+whether each answer is fully supported; `--out replies.json` saves the replies, resumes an interrupted run and
+rescores without new calls. It calls your real model, so it uses your quota.
+
+One run on 2026-12-08 (neural embeddings; `gemini-3.6-flash` with the two fallback models in `.env.example`):
+
+| Check | Result |
+|---|---|
+| Answerable questions answered correctly | 37 of 38 |
+| Correct answers citing the passage with the fact | 37 of 37 |
+| Unanswerable questions refused | 12 of 12 |
+
+The one failure was the search, not the model: "What is the cutoff for same-day dispatch?" did not retrieve the
+shipping passage, and the model said it was not there instead of guessing. Read these numbers with care: the
+documents are short and clean, the project author wrote both them and the questions, and it is a single run. The
+`--judge` check was not part of it.
 
 ## Indexing queue
 

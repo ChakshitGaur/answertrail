@@ -1,0 +1,473 @@
+{
+ "documents_from": "dataset.json",
+ "cases": [
+  {
+   "q": "How long do I have to send something back for my money back?",
+   "evidence": "within 45 days of delivery",
+   "expected": [
+    [
+     "45 days",
+     "45-day"
+    ]
+   ]
+  },
+  {
+   "q": "What do I get if I return an item two months after it arrived?",
+   "evidence": "store credit only",
+   "expected": [
+    [
+     "store credit"
+    ]
+   ]
+  },
+  {
+   "q": "How fast do I get my refund once the return arrives?",
+   "evidence": "within 5 business days after the warehouse",
+   "expected": [
+    [
+     "5 business days",
+     "five business days"
+    ]
+   ]
+  },
+  {
+   "q": "Who pays for return postage when I just changed my mind, and how much?",
+   "evidence": "flat 6 dollar label fee",
+   "expected": [
+    [
+     "customer",
+     "you pay",
+     "you"
+    ],
+    [
+     "6 dollar",
+     "6 dollars",
+     "$6"
+    ]
+   ]
+  },
+  {
+   "q": "What happens if I return an opened sleeping bag without its stuff sack?",
+   "evidence": "10 percent restocking fee",
+   "expected": [
+    [
+     "10 percent",
+     "10%"
+    ]
+   ]
+  },
+  {
+   "q": "What does express delivery cost and how long does it take?",
+   "evidence": "costs 18 dollars flat",
+   "expected": [
+    [
+     "18 dollars",
+     "$18"
+    ],
+    [
+     "2 business days",
+     "two business days"
+    ]
+   ]
+  },
+  {
+   "q": "Which countries do you deliver to?",
+   "evidence": "united states, canada and the united kingdom",
+   "expected": [
+    [
+     "united states"
+    ],
+    [
+     "canada"
+    ],
+    [
+     "united kingdom"
+    ]
+   ]
+  },
+  {
+   "q": "What is the cutoff for same-day dispatch?",
+   "evidence": "before 2 pm eastern",
+   "expected": [
+    [
+     "2 pm",
+     "2pm",
+     "2:00 pm"
+    ]
+   ]
+  },
+  {
+   "q": "What do you do if the courier loses my parcel?",
+   "evidence": "we reship at no cost",
+   "expected": [
+    [
+     "reship",
+     "reships",
+     "reshipped",
+     "re-ship",
+     "re-shipped",
+     "send it again"
+    ]
+   ]
+  },
+  {
+   "q": "How much must I order to get free standard delivery?",
+   "evidence": "free for orders over 75 dollars",
+   "expected": [
+    [
+     "75 dollars",
+     "$75"
+    ]
+   ]
+  },
+  {
+   "q": "How long is the guarantee on my tent?",
+   "evidence": "lifetime warranty",
+   "expected": [
+    [
+     "lifetime"
+    ]
+   ]
+  },
+  {
+   "q": "How many months are boots covered?",
+   "evidence": "footwear is covered for 12 months",
+   "expected": [
+    [
+     "12 months",
+     "twelve months"
+    ]
+   ]
+  },
+  {
+   "q": "How long are headlamps covered?",
+   "evidence": "covered for 24 months",
+   "expected": [
+    [
+     "24 months",
+     "two years",
+     "2 years"
+    ]
+   ]
+  },
+  {
+   "q": "How do I start a guarantee claim?",
+   "evidence": "warranty@northwind.example",
+   "expected": [
+    [
+     "warranty@northwind.example"
+    ],
+    [
+     "photo",
+     "photos"
+    ],
+    [
+     "order number"
+    ]
+   ]
+  },
+  {
+   "q": "How many days per week can staff work from home?",
+   "evidence": "up to 3 days per week",
+   "expected": [
+    [
+     "3 days",
+     "three days"
+    ]
+   ]
+  },
+  {
+   "q": "What are the hours when everyone should be reachable?",
+   "evidence": "10 am to 3 pm local time",
+   "expected": [
+    [
+     "10 am",
+     "10am",
+     "10:00 am"
+    ],
+    [
+     "3 pm",
+     "3pm",
+     "3:00 pm"
+    ]
+   ]
+  },
+  {
+   "q": "How much money is there to set up a home office?",
+   "evidence": "home office stipend of 500 dollars",
+   "expected": [
+    [
+     "500 dollars",
+     "$500"
+    ]
+   ]
+  },
+  {
+   "q": "Do I need permission to work from another country for three weeks?",
+   "evidence": "more than 14 days requires approval",
+   "expected": [
+    [
+     "approval",
+     "approve",
+     "approved"
+    ]
+   ]
+  },
+  {
+   "q": "How long must a new hire work on-site before going remote?",
+   "evidence": "on-site for their first 30 days",
+   "expected": [
+    [
+     "30 days"
+    ]
+   ]
+  },
+  {
+   "q": "By when must I file my expenses?",
+   "evidence": "within 30 days of the purchase",
+   "expected": [
+    [
+     "30 days"
+    ]
+   ]
+  },
+  {
+   "q": "What is the daily limit for meals on business trips?",
+   "evidence": "up to 60 dollars per day",
+   "expected": [
+    [
+     "60 dollars",
+     "$60"
+    ]
+   ]
+  },
+  {
+   "q": "What is the hotel price cap in a major city?",
+   "evidence": "capped at 220 dollars per night",
+   "expected": [
+    [
+     "220 dollars",
+     "$220"
+    ]
+   ]
+  },
+  {
+   "q": "Can I expense a beer at dinner?",
+   "evidence": "alcohol is not reimbursable",
+   "expected": [
+    [
+     "not reimbursable",
+     "not reimbursed",
+     "cannot",
+     "can't",
+     "is not"
+    ]
+   ]
+  },
+  {
+   "q": "How long should a password be?",
+   "evidence": "at least 14 characters",
+   "expected": [
+    [
+     "14 characters"
+    ]
+   ]
+  },
+  {
+   "q": "Are text message codes acceptable for two-factor login?",
+   "evidence": "sms codes are not allowed",
+   "expected": [
+    [
+     "not allowed",
+     "not acceptable",
+     "are not",
+     "not permitted"
+    ]
+   ]
+  },
+  {
+   "q": "How quickly must I report a lost laptop?",
+   "evidence": "within 1 hour",
+   "expected": [
+    [
+     "1 hour",
+     "one hour",
+     "an hour"
+    ]
+   ]
+  },
+  {
+   "q": "How long does production database access last?",
+   "evidence": "4 hours at a time",
+   "expected": [
+    [
+     "4 hours",
+     "four hours"
+    ]
+   ]
+  },
+  {
+   "q": "How soon must the primary engineer acknowledge a page?",
+   "evidence": "within 5 minutes",
+   "expected": [
+    [
+     "5 minutes",
+     "five minutes"
+    ]
+   ]
+  },
+  {
+   "q": "What does Sev1 mean?",
+   "evidence": "customers cannot check out",
+   "expected": [
+    [
+     "check out",
+     "checkout"
+    ]
+   ]
+  },
+  {
+   "q": "How often are status updates posted during a Sev1 incident?",
+   "evidence": "every 30 minutes",
+   "expected": [
+    [
+     "30 minutes",
+     "half hour"
+    ]
+   ]
+  },
+  {
+   "q": "What compensation do on-call engineers get?",
+   "evidence": "250 dollar weekly stipend",
+   "expected": [
+    [
+     "250 dollar",
+     "250 dollars",
+     "$250"
+    ]
+   ]
+  },
+  {
+   "q": "When is the postmortem due?",
+   "evidence": "within 5 business days of resolution",
+   "expected": [
+    [
+     "5 business days",
+     "five business days"
+    ]
+   ]
+  },
+  {
+   "q": "Why should a damp tent not be stored?",
+   "evidence": "mildew can ruin the coating",
+   "expected": [
+    [
+     "mildew"
+    ]
+   ]
+  },
+  {
+   "q": "How often should I re-apply waterproofing spray?",
+   "evidence": "once a season or after 20 nights",
+   "expected": [
+    [
+     "once a season",
+     "20 nights",
+     "each season",
+     "every season"
+    ]
+   ]
+  },
+  {
+   "q": "What should I use to wash my tent?",
+   "evidence": "lukewarm water and a soft sponge",
+   "expected": [
+    [
+     "lukewarm water",
+     "water"
+    ],
+    [
+     "sponge"
+    ]
+   ]
+  },
+  {
+   "q": "What kind of bag should the tent be stored in?",
+   "evidence": "cotton bag",
+   "expected": [
+    [
+     "cotton"
+    ]
+   ]
+  },
+  {
+   "q": "Which expenses need director approval before purchase?",
+   "evidence": "need director approval before purchase",
+   "expected": [
+    [
+     "1000 dollars",
+     "$1000",
+     "over 1000"
+    ]
+   ]
+  },
+  {
+   "q": "What happens after failing three phishing simulations in a row?",
+   "evidence": "must retake the training",
+   "expected": [
+    [
+     "retake",
+     "training"
+    ]
+   ]
+  },
+  {
+   "q": "How much does gift wrapping cost?",
+   "expected": []
+  },
+  {
+   "q": "What is the warranty period for kayak paddles?",
+   "expected": []
+  },
+  {
+   "q": "How many vacation days do employees get each year?",
+   "expected": []
+  },
+  {
+   "q": "What is the parental leave policy?",
+   "expected": []
+  },
+  {
+   "q": "Can I pay for my order with cryptocurrency?",
+   "expected": []
+  },
+  {
+   "q": "What is the dress code in the office?",
+   "expected": []
+  },
+  {
+   "q": "What is the phone number for customer support?",
+   "expected": []
+  },
+  {
+   "q": "Do you offer a student discount?",
+   "expected": []
+  },
+  {
+   "q": "How long is the probation period for new hires?",
+   "expected": []
+  },
+  {
+   "q": "What is the mileage reimbursement rate for using my own car?",
+   "expected": []
+  },
+  {
+   "q": "What temperature are the sleeping bags rated for?",
+   "expected": []
+  },
+  {
+   "q": "Which cloud provider hosts the production database?",
+   "expected": []
+  }
+ ]
+}
