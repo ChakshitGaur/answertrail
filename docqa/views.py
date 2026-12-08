@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -26,7 +27,7 @@ from docqa.serializers import (
     RatingSerializer,
     RegisterSerializer,
 )
-from docqa.services import history, ingest, llm, retrieval, routing, usage
+from docqa.services import history, ingest, llm, metrics, retrieval, routing, usage
 from docqa.services.ingest import IngestError, extract_text, start_ingest, start_reindex
 
 
@@ -183,6 +184,54 @@ class RatingView(APIView):
         return Response(ExchangeSerializer(mine.get()).data)
 
 
+class StatsView(APIView):
+    """Speed, failures and estimated tokens of your own recent questions."""
+
+    def get(self, request):
+        return Response(metrics.summary(request.user))
+
+
+class _Measure:
+    """Collects the numbers of one question that goes to the model, and stores them once."""
+
+    def __init__(self, request, data, plan, started):
+        self.user, self.data, self.started = request.user, data, started
+        self.mode = plan.mode
+        self.search_ms = plan.timings.get("search_ms", 0)
+        self.first_word_ms = None
+        self.input_tokens = 0
+        self.output = []
+        self.note: dict = {}
+        self.saved = False
+
+    def asking(self, passages, can_decline):
+        self.input_tokens += metrics.prompt_tokens(
+            self.data["question"], passages, self.data["history"], bool(can_decline and passages)
+        )
+        llm.answered_by.set(self.note)
+
+    def wrote(self, text):
+        if self.first_word_ms is None:
+            self.first_word_ms = round((time.perf_counter() - self.started) * 1000)
+        self.output.append(text)
+
+    def declined(self):
+        self.mode = "general"
+        self.note.clear()  # the model that writes the general answer is the one to report
+
+    def save(self, error=""):
+        if self.saved:
+            return
+        self.saved = True
+        llm.answered_by.set(None)
+        metrics.record(
+            self.user, mode=self.mode, model=self.note.get("model", "")[:100], ok=not error, error=error,
+            search_ms=self.search_ms, first_word_ms=self.first_word_ms,
+            total_ms=round((time.perf_counter() - self.started) * 1000), input_tokens=self.input_tokens,
+            output_tokens=metrics.estimate_tokens("".join(self.output)),
+        )
+
+
 def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -227,17 +276,27 @@ class AskStreamView(APIView):
     throttle_scope = "ask"  # each question can cost model calls, so it has its own, lower limit
 
     def post(self, request):
+        started = time.perf_counter()
         ser = AskSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
-        plan = _plan(request, data)  # evaluated now: the generator below must not touch the database
+        plan = _plan(request, data)  # evaluated now: the generator below only writes its statistics at the end
         if plan is None:
             return Response({"detail": "Document not found."}, status=status.HTTP_404_NOT_FOUND)
         limited = _limit_reached(request, plan)
         if limited:
             return limited
 
+        measure = _Measure(request, data, plan, started) if _uses_model(plan) else None
+
         def events():
+            try:
+                yield from answer_events()
+            finally:
+                if measure:  # still unsaved only if the reader went away mid-answer
+                    measure.save("stopped")
+
+        def answer_events():
             yield _sse("sources", {"sources": plan.sources, **_meta(plan)})
             if plan.message:
                 yield _sse("token", {"t": plan.message})
@@ -246,21 +305,33 @@ class AskStreamView(APIView):
             passages = plan.passages
             for _attempt in (1, 2):
                 try:
+                    if measure:
+                        measure.asking(passages, plan.can_decline)
                     for piece in llm.stream_answer(data["question"], passages, data["history"], plan.can_decline):
+                        if measure:
+                            measure.wrote(piece)
                         yield _sse("token", {"t": piece})
                 except llm.NotInDocuments:
                     # the passages looked relevant but did not answer it: tell the UI, then answer generally
                     passages = None
+                    if measure:
+                        measure.declined()
                     yield _sse("mode", {"mode": "general", "sources": []})
                     continue
                 except llm.LLMError as exc:
+                    if measure:
+                        measure.save("model")
                     yield _sse("error", {"detail": f"The language model request failed: {exc}"})
                     return
                 except Exception:  # never leave the UI waiting on a stream that just stops
                     logging.getLogger("docqa").exception("unexpected error while streaming an answer")
+                    if measure:
+                        measure.save("unexpected")
                     yield _sse("error", {"detail": "Something went wrong while answering. Please try again."})
                     return
                 break
+            if measure:
+                measure.save()
             yield _sse("done", {})
 
         response = StreamingHttpResponse(events(), content_type="text/event-stream")
@@ -274,6 +345,7 @@ class AskView(APIView):
     throttle_scope = "ask"  # each question can cost model calls, so it has its own, lower limit
 
     def post(self, request):
+        started = time.perf_counter()
         ser = AskSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
@@ -284,16 +356,28 @@ class AskView(APIView):
         if limited:
             return limited
         mode, sources = plan.mode, plan.sources
+        measure = _Measure(request, data, plan, started) if _uses_model(plan) else None
         try:
             if plan.message:
                 text = plan.message
             else:
                 try:
+                    if measure:
+                        measure.asking(plan.passages, plan.can_decline)
                     text = llm.answer(data["question"], plan.passages, data["history"], plan.can_decline)
                 except llm.NotInDocuments:  # relevant-looking passages that don't answer it: go general
                     mode, sources = "general", []
+                    if measure:
+                        measure.declined()
+                        measure.asking(None, False)
                     text = llm.answer(data["question"], None, data["history"])
+                if measure:
+                    measure.wrote(text)
+                    measure.first_word_ms = None  # the whole answer arrives at once
+                    measure.save()
         except llm.LLMError as exc:
+            if measure:
+                measure.save("model")
             return Response(
                 {"detail": f"The language model request failed: {exc}"},
                 status=status.HTTP_502_BAD_GATEWAY,

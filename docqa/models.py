@@ -115,3 +115,21 @@ class Exchange(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class AnswerMetric(models.Model):
+    """Timing and size of one question that reached the language model; see services/metrics.py."""
+
+    KEEP_PER_USER = 500
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="answer_metrics")
+    created_at = models.DateTimeField(auto_now_add=True)
+    mode = models.CharField(max_length=12)
+    model = models.CharField(max_length=100, blank=True, default="")  # the one that wrote the answer
+    ok = models.BooleanField(default=True)
+    error = models.CharField(max_length=40, blank=True, default="")  # "model", "unexpected" or "stopped"
+    search_ms = models.PositiveIntegerField(default=0)
+    first_word_ms = models.PositiveIntegerField(null=True, blank=True)  # from the request arriving
+    total_ms = models.PositiveIntegerField(default=0)
+    input_tokens = models.PositiveIntegerField(default=0)  # estimated
+    output_tokens = models.PositiveIntegerField(default=0)  # estimated

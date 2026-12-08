@@ -12,6 +12,7 @@ clickable citations, so every claim can be checked against its source.
 - **Re-ranking**: a cross-encoder reads the question with each candidate passage and puts the answering one first more often (see Retrieval eval)
 - **Three answer modes**: *Documents only* (cited, or "not found"), *Auto* (documents when they cover the question, otherwise general knowledge, clearly labelled), and *General chat*
 - **Page numbers**: passages from a PDF are cited with their page, so you can open the file and check (PDFs added before this feature need uploading again)
+- **Speed and usage screen**: time to first word and to the whole answer (typical and slowest 5%), failures, which model answered, and estimated tokens and cost
 - **Scanned PDFs** (optional): `pip install -r requirements-ocr.txt` and image-only PDFs are read with OCR, page numbers included
 - **Saved chat**: the conversation is still there after a reload or on another device; New chat clears it, and deleting a document removes its passages from saved answers
 - **Feedback**: thumbs up or down on any answer; `python manage.py export_feedback` lists the bad ones as raw material for new test questions
@@ -198,6 +199,7 @@ long an answer took. Notes:
 | `EMBEDDING_BACKEND` | `hash` | `fastembed` for the neural model (`BAAI/bge-small-en-v1.5`, 384-d) |
 | `EMBEDDING_DIM` | `384` | must match the model; changing it means recreating the chunk table |
 | `EMBEDDING_BATCH_SIZE` | `16` | passages given to the neural model at once; a bigger batch needs much more memory (256 at once peaked near 1.2 GB, 16 near 330 MB) |
+| `PRICE_INPUT_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | `0` | your model's price per million tokens, to show an estimated cost on the Speed and usage screen |
 | `OCR` / `OCR_MAX_PAGES` | `1` / `10` | read PDFs that have no selectable text (only if `requirements-ocr.txt` is installed), up to this many pages |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `100` | characters per chunk / overlap between chunks |
 | `RERANK` | `1` | a cross-encoder re-orders the best candidates (neural embeddings only). Needs about 140 MB more memory (about 470 MB in all in a laptop test): set `0` on a 512 MB server |
@@ -245,6 +247,7 @@ Put it behind HTTPS and set `DJANGO_SECURE=1`. HSTS preload and include-subdomai
 | POST | `/api/documents/<id>/reindex/` | split and embed the stored text again with the current chunk size and embedding model (`202` while it runs, then `status` is `ready`). Only for documents added after this feature (`reindexable: true`); older ones must be uploaded again. A failed re-index keeps the old passages |
 | GET / POST / DELETE | `/api/history/` | the saved chat: read it, add a finished exchange `{question, answer, mode, sources?}`, or clear it |
 | PATCH | `/api/history/<id>/` | `{rating: 1 \| -1 \| 0}` on your own saved answer |
+| GET | `/api/stats/` | speed, failures, models and estimated tokens of your own recent questions (newest 500) |
 | POST | `/api/ask/` | `{question, mode?, history?, document_id?, top_k?}` -> `{answer, sources[], mode, searched_for, best_similarity}`; a source from a PDF has `page` and `page_end` (otherwise null) |
 | POST | `/api/ask/stream/` | same input; Server-Sent Events: `sources` (with `mode`, `searched_for`, `best_similarity`), then `token` pieces, then `done` or `error` |
 
@@ -371,6 +374,8 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
   specific topic, ask about the topic.
 - The search cache lives in each server process's memory (up to four users or scopes, 50,000 chunks each), so
   several server workers each keep their own copy.
+- Token counts on the usage screen are estimates (about four characters per token) and leave out follow-up rewrites.
+  A dropped hedged request is not counted either.
 - OCR runs only when a PDF has no selectable text at all (a scanned page inside an ordinary PDF is skipped), inside the
   upload request. It is not in the Docker image: it can need several hundred MB more memory while it works. Tried on
   clean generated pages only, not on real photographed or skewed scans.

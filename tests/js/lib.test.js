@@ -189,3 +189,16 @@ test("memoryPair keeps real answers and drops the rest", () => {
   assert.deepEqual(L.memoryPair("q", "   ", "general"), []);
   assert.deepEqual(L.memoryPair("q", "[extractive fallback, no LLM configured] passage", "documents"), []);
 });
+
+test("statsRows shows times, estimates and what to set for cost", () => {
+  const rows = new Map(L.statsRows({
+    questions: 3, answered: 2, failed: 1, stopped: 0,
+    first_word_ms: { median: 800, p95: 1500 }, total_ms: { median: 2000, p95: 4000 }, search_ms: { median: null, p95: null },
+    input_tokens: 900, output_tokens: 120, cost_per_100: null,
+    models: [{ model: "m1", answers: 2, median_total_ms: 2000 }],
+  }));
+  assert.equal(rows.get("Answered / failed / stopped"), "2 / 1 / 0");
+  assert.equal(rows.get("Search time"), "-");
+  assert.match(rows.get("Estimated cost per 100 questions"), /PRICE_INPUT_PER_MTOK/);
+  assert.match(rows.get("Model m1"), /2 answers/);
+});

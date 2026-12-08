@@ -211,6 +211,22 @@
     return [{ role: "user", content: question }, { role: "assistant", content: answer.text }];
   }
 
+  /** Label/value rows for the statistics window, from GET /api/stats/. */
+  function statsRows(s) {
+    const spread = (v) => (v.median === null ? "-" : formatDuration(v.median) + " typical, " + formatDuration(v.p95) + " slowest 5%");
+    const rows = [
+      ["Questions sent to the model", String(s.questions)],
+      ["Answered / failed / stopped", s.answered + " / " + s.failed + " / " + s.stopped],
+      ["Time to first word", spread(s.first_word_ms)],
+      ["Time for the whole answer", spread(s.total_ms)],
+      ["Search time", spread(s.search_ms)],
+      ["Tokens in / out (estimated)", s.input_tokens + " / " + s.output_tokens],
+      ["Estimated cost per 100 questions", s.cost_per_100 === null ? "set PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK" : String(s.cost_per_100)],
+    ];
+    s.models.forEach((m) => rows.push(["Model " + m.model, plural(m.answers, "answer") + ", " + formatDuration(m.median_total_ms) + " typical"]));
+    return rows;
+  }
+
   const BADGES = {
     documents: { kind: "documents", label: "From your documents" },
     general: { kind: "general", label: "General knowledge, not from your files" },
@@ -281,6 +297,6 @@
   return {
     FALLBACK_PREFIX, MAX_UPLOAD_BYTES, HISTORY_MAX_MESSAGES, MODE_HELP, SUGGESTIONS,
     escapeHtml, stripFallback, renderAnswer, queryTerms, highlight, parseSSE, apiErrorMessage,
-    validateUpload, formatBytes, plural, pageLabel, memoryPair, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
+    validateUpload, formatBytes, plural, pageLabel, memoryPair, statsRows, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
   };
 });

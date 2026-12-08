@@ -63,7 +63,16 @@
           <select id="topk"><option>2</option><option selected>4</option><option>6</option><option>8</option></select>
         </label>
       </div>
+      <button id="stats-btn" class="stats-btn" type="button">Speed and usage</button>
     </aside>
+
+    <dialog id="stats" class="stats" aria-labelledby="stats-title">
+      <h2 id="stats-title">Speed and usage</h2>
+      <p class="muted">Your recent questions that reached the language model.</p>
+      <dl id="stats-list"></dl>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </dialog>
+
     <div id="scrim" class="scrim" hidden></div>
 
     <main class="chat">
