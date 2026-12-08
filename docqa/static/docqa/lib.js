@@ -6,7 +6,7 @@
   "use strict";
 
   const FALLBACK_PREFIX = "[extractive fallback, no LLM configured] ";
-  const ALLOWED_EXTENSIONS = [".pdf", ".txt", ".md"];
+  const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
   const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -186,7 +186,7 @@
   /** Returns an error string if the file shouldn't be uploaded, otherwise null. */
   function validateUpload(name, size) {
     const lower = name.toLowerCase();
-    if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) return "Only PDF, TXT and MD files are supported.";
+    if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) return "Only PDF, Word (.docx), TXT and MD files are supported.";
     if (size === 0) return "The file is empty.";
     if (size > MAX_UPLOAD_BYTES) return `The file is larger than ${formatBytes(MAX_UPLOAD_BYTES)}.`;
     return null;

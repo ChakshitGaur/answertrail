@@ -103,6 +103,8 @@ test("validateUpload mirrors the server's rules", () => {
   assert.equal(L.validateUpload("a.pdf", 10), null);
   assert.equal(L.validateUpload("NOTES.TXT", 10), null);
   assert.equal(L.validateUpload("readme.md", 10), null);
+  assert.equal(L.validateUpload("Report.DOCX", 10), null);
+  assert.match(L.validateUpload("old.doc", 10), /Only PDF/);
   assert.match(L.validateUpload("virus.exe", 10), /Only PDF/);
   assert.match(L.validateUpload("noextension", 10), /Only PDF/);
   assert.match(L.validateUpload("a.pdf", 0), /empty/);
