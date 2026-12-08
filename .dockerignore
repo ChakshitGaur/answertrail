@@ -1,0 +1,19 @@
+# Keep secrets, local data and tooling out of the image (the Dockerfile copies the whole folder).
+.env
+.env.*
+!.env.example
+**/*.sqlite3*
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+node_modules
+staticfiles
+media
+.cache
+.pytest_cache
+.ruff_cache
+.coverage
+.claude
+HANDOFF.md

@@ -41,7 +41,7 @@ docstring-parser==0.18.0
     # via anthropic
 fastembed==0.9.1
     # via -r requirements-ml.txt
-filelock==4.2.12
+filelock==4.3.0
     # via huggingface-hub
 flatbuffers==25.12.19
     # via onnxruntime

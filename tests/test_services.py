@@ -67,6 +67,25 @@ def test_similar_text_scores_higher_than_unrelated():
     assert q @ related > q @ unrelated
 
 
+def test_passages_are_embedded_in_small_batches(settings, monkeypatch):
+    """The neural model's default batch of 256 needs over 1 GB of memory; the app must pass its own, small one."""
+    from docqa.services import embeddings
+
+    seen = {}
+
+    class Model:
+        def passage_embed(self, texts, **kwargs):
+            seen.update(kwargs)
+            return [np.zeros(settings.EMBEDDING_DIM) for _ in texts]
+
+    settings.EMBEDDING_BACKEND = "fastembed"
+    settings.EMBEDDING_BATCH_SIZE = 16
+    monkeypatch.setattr(embeddings, "_fastembed_model", Model)
+
+    assert len(embeddings.embed_passages(["a"] * 40)) == 40
+    assert seen == {"batch_size": 16}
+
+
 def test_drop_weak_hits_keeps_best_and_close_ones(settings):
     from types import SimpleNamespace as NS
 

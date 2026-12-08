@@ -164,6 +164,9 @@ WARMUP_EMBEDDINGS = os.environ.get("WARMUP_EMBEDDINGS", "0") == "1"
 EMBEDDING_BACKEND = os.environ.get("EMBEDDING_BACKEND", "hash")
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "384"))  # bge-small-en-v1.5 is 384-d
+# Passages given to the neural model at once. Memory grows with the batch: indexing 256 passages in one batch peaked
+# near 1.2 GB, in batches of 16 near 330 MB, which fits a 512 MB server.
+EMBEDDING_BATCH_SIZE = max(1, int(os.environ.get("EMBEDDING_BATCH_SIZE", "16")))
 HYBRID_SEARCH = os.environ.get("HYBRID_SEARCH", "1") == "1"  # vectors + BM25 keywords, fused
 # Up to this many extra passages per question: the chunks next to a hit that best match the question, so a
 # section cut across two chunks is not answered from half of it. 0 turns it off.
