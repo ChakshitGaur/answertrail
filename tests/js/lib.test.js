@@ -177,3 +177,13 @@ test("pageLabel names one page, a range, or nothing", () => {
   assert.equal(L.pageLabel({ page: null, page_end: null }), "");
   assert.equal(L.pageLabel({}), "");
 });
+
+test("memoryPair keeps real answers and drops the rest", () => {
+  assert.deepEqual(L.memoryPair("q", "a [1]", "documents"), [
+    { role: "user", content: "q" },
+    { role: "assistant", content: "a [1]" },
+  ]);
+  assert.deepEqual(L.memoryPair("q", "not here", "not_found"), []);
+  assert.deepEqual(L.memoryPair("q", "   ", "general"), []);
+  assert.deepEqual(L.memoryPair("q", "[extractive fallback, no LLM configured] passage", "documents"), []);
+});

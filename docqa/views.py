@@ -16,15 +16,16 @@ from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, User
 from rest_framework.views import APIView
 
 from docqa.authentication import token_expired
-from docqa.models import Document
+from docqa.models import Document, Exchange
 from docqa.serializers import (
     AskSerializer,
     DocumentRenameSerializer,
     DocumentSerializer,
     DocumentUploadSerializer,
+    ExchangeSerializer,
     RegisterSerializer,
 )
-from docqa.services import ingest, llm, retrieval, routing, usage
+from docqa.services import history, ingest, llm, retrieval, routing, usage
 from docqa.services.ingest import IngestError, extract_text, start_ingest, start_reindex
 
 
@@ -90,6 +91,10 @@ class DocumentViewSet(
             .order_by("-created_at", "-id")
         )
 
+    def perform_destroy(self, instance):
+        history.forget_document(instance)  # saved chats must not keep the text of a deleted file
+        instance.delete()
+
     def list(self, request, *args, **kwargs):
         ingest.ensure_worker()  # after a restart, this is what picks up documents that were still waiting
         return super().list(request, *args, **kwargs)
@@ -145,6 +150,24 @@ class DocumentViewSet(
             return Response(DocumentSerializer(doc).data, status=status.HTTP_202_ACCEPTED)
         retrieval.prime(request.user)  # so the first question after an upload is as fast as the rest
         return Response(DocumentSerializer(doc).data, status=status.HTTP_201_CREATED)
+
+
+class HistoryView(APIView):
+    """The saved chat: GET it, POST a finished exchange, DELETE to start a new one."""
+
+    def get(self, request):
+        newest = Exchange.objects.filter(user=request.user).order_by("-id")[: history.SHOWN]
+        return Response(ExchangeSerializer(reversed(list(newest)), many=True).data)
+
+    def post(self, request):
+        ser = ExchangeSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        exchange = history.save(request.user, ser.validated_data)
+        return Response(ExchangeSerializer(exchange).data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        Exchange.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _sse(event: str, data: dict) -> str:

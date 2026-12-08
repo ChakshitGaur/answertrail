@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from docqa.models import Document
+from docqa.models import Document, Exchange
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -62,3 +62,29 @@ class AskSerializer(serializers.Serializer):
     # general knowledge; general: ignore the files and answer like a normal assistant
     mode = serializers.ChoiceField(choices=["auto", "documents", "general"], default="documents")
     history = HistoryItemSerializer(many=True, required=False, max_length=30, default=list)
+
+
+class SavedSourceSerializer(serializers.Serializer):
+    n = serializers.IntegerField(min_value=1, max_value=100)
+    document_id = serializers.IntegerField()
+    document_title = serializers.CharField(max_length=255, allow_blank=True)
+    chunk_index = serializers.IntegerField(min_value=0)
+    page = serializers.IntegerField(min_value=1, allow_null=True, required=False, default=None)
+    page_end = serializers.IntegerField(min_value=1, allow_null=True, required=False, default=None)
+    score = serializers.FloatField(allow_null=True, required=False, default=None)
+    text = serializers.CharField(max_length=20000, allow_blank=True, trim_whitespace=False)
+
+
+class ExchangeSerializer(serializers.ModelSerializer):
+    question = serializers.CharField(max_length=2000)
+    answer = serializers.CharField(max_length=40000)
+    mode = serializers.ChoiceField(choices=["documents", "general", "not_found"])
+    searched_for = serializers.CharField(max_length=500, allow_blank=True, allow_null=True, required=False)
+    sources = SavedSourceSerializer(many=True, required=False, max_length=30)
+
+    class Meta:
+        model = Exchange
+        fields = ["id", "question", "answer", "mode", "searched_for", "sources", "created_at"]
+
+    def validate_searched_for(self, value):
+        return value or ""
