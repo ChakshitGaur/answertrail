@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from docqa.services import rerank
 from docqa.services.evaluation import evaluate, routing_report
 from docqa.services.ingest import ingest_document
 
@@ -20,6 +21,7 @@ class Command(BaseCommand):
         parser.add_argument("--dataset", default=str(settings.BASE_DIR / "eval" / "dataset.json"))
         parser.add_argument("--backend", choices=["hash", "fastembed"])
         parser.add_argument("--search", choices=["vector", "hybrid"], help="default: settings.HYBRID_SEARCH")
+        parser.add_argument("--rerank", choices=["on", "off"], help="default: settings.RERANK (neural backend only)")
         parser.add_argument("--k", type=int, nargs="+", default=[1, 3, 5])
         parser.add_argument("--chunk-size", type=int, help="default: settings.CHUNK_SIZE")
         parser.add_argument("--chunk-overlap", type=int, help="default: settings.CHUNK_OVERLAP")
@@ -30,6 +32,8 @@ class Command(BaseCommand):
         data = json.loads(Path(opts["dataset"]).read_text(encoding="utf-8"))
         if opts["backend"]:
             settings.EMBEDDING_BACKEND = opts["backend"]
+        if opts["rerank"]:
+            settings.RERANK = opts["rerank"] == "on"
         if opts["chunk_size"]:
             settings.CHUNK_SIZE = opts["chunk_size"]
         if opts["chunk_overlap"] is not None:
@@ -55,6 +59,8 @@ class Command(BaseCommand):
             transaction.set_rollback(True)  # evaluation data is never persisted
 
         mode = "hybrid" if settings.HYBRID_SEARCH else "vector"
+        if rerank.enabled():
+            mode += "+rerank"
         self.stdout.write(
             f"backend={settings.EMBEDDING_BACKEND} search={mode} "
             f"chunk={settings.CHUNK_SIZE}/{settings.CHUNK_OVERLAP} "

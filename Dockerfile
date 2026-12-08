@@ -7,9 +7,10 @@ WORKDIR /app
 COPY requirements-ml.lock ./
 RUN pip install --no-cache-dir -r requirements-ml.lock
 
-# Download the search model while building, so the first start needs no network and is not slow
+# Download the search and re-ranking models while building, so the first start needs no network and is not slow
 ENV FASTEMBED_CACHE_PATH=/app/.cache/fastembed
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5')"
+RUN python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder(model_name='Xenova/ms-marco-MiniLM-L-6-v2')"
 
 COPY . .
 RUN python manage.py collectstatic --noinput \

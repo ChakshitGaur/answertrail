@@ -9,6 +9,7 @@ passages with vector search, sends only those to a language model, and streams b
 clickable citations, so every claim can be checked against its source.
 
 - **Retrieval-augmented generation (RAG)** with sentence-aware chunking, local neural embeddings, and hybrid search (vectors + BM25 keywords, fused with reciprocal rank fusion)
+- **Re-ranking**: a cross-encoder reads the question with each candidate passage and puts the answering one first more often (see Retrieval eval)
 - **Three answer modes**: *Documents only* (cited, or "not found"), *Auto* (documents when they cover the question, otherwise general knowledge, clearly labelled), and *General chat*
 - **Page numbers**: passages from a PDF are cited with their page, so you can open the file and check (PDFs added before this feature need uploading again)
 - **Saved chat**: the conversation is still there after a reload or on another device; New chat clears it, and deleting a document removes its passages from saved answers
@@ -197,6 +198,8 @@ long an answer took. Notes:
 | `EMBEDDING_DIM` | `384` | must match the model; changing it means recreating the chunk table |
 | `EMBEDDING_BATCH_SIZE` | `16` | passages given to the neural model at once; a bigger batch needs much more memory (256 at once peaked near 1.2 GB, 16 near 330 MB) |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `100` | characters per chunk / overlap between chunks |
+| `RERANK` | `1` | a cross-encoder re-orders the best candidates (neural embeddings only). Needs about 140 MB more memory (about 470 MB in all in a laptop test): set `0` on a 512 MB server |
+| `RERANK_MODEL` / `RERANK_CANDIDATES` | `Xenova/ms-marco-MiniLM-L-6-v2` / `10` | the re-ranking model (about 80 MB, downloaded once) and how many passages it chooses from |
 | `HYBRID_SEARCH` | `1` | vectors + BM25 keyword search, fused; `0` for vectors only |
 | `NEIGHBOUR_PASSAGES` | `2` | up to this many extra passages per question: chunks next to a hit that match the question, so a section cut across two chunks is not answered from half of it; `0` turns it off |
 | `LLM_HEDGE_SECONDS` | `6` | if the model has no first word after this long, the next `LLM_FALLBACK_MODELS` entry is started too and the first to speak wins; `0` turns it off. A slow answer can cost one extra request, which matters on a small free quota |
@@ -302,7 +305,16 @@ What this shows, and what it doesn't:
 - The keyword questions were written to test hybrid search and there are only 12, so this is evidence, not
   proof. The dataset is small and written by the project author, and the chunk size and relevance cutoff
   were chosen on it. Treat the numbers as a regression guard rather than a benchmark.
-- Not done: a cross-encoder re-ranker. Answers themselves are measured separately (see Answer quality).
+- The table above is search **without** re-ranking. With the re-ranker (on by default):
+
+| Evaluation set | | hit-rate@1 | hit-rate@3 | hit-rate@5 | MRR |
+|---|---|---|---|---|---|
+| clean (`dataset.json`, 47 questions) | hybrid | 0.915 | 0.979 | 0.979 | 0.943 |
+| | hybrid + re-ranker | **0.979** | **1.000** | **1.000** | **0.989** |
+| untidy (`messy.json`, 29 questions) | hybrid | 0.793 | 0.931 | 0.966 | 0.871 |
+| | hybrid + re-ranker | **0.897** | **1.000** | **1.000** | **0.943** |
+
+  It costs about 0.15-0.25 s per question on a laptop. Compare yourself with `--rerank on` / `--rerank off`.
 
 Chunking mattered: with fixed 800-character windows, the definition of "inheritance" in a 34-page Python
 guide ranked 12th, because it sat at the end of a chunk dominated by an unrelated code example. With
@@ -386,6 +398,11 @@ The one failure was the search, not the model: "What is the cutoff for same-day 
 shipping passage, and the model said it was not there instead of guessing. Read these numbers with care: the
 documents are short and clean, the project author wrote both them and the questions, and it is a single run. The
 `--judge` check was not part of it.
+
+A second run after adding the re-ranker scored the same totals (37 of 38, 37 of 37, 12 of 12). The dispatch question
+was now answered; "How many months are boots covered?" was refused although the passage with the answer came first.
+The same refusal happened with the re-ranker off once the main model had hit its free quota, so a smaller fallback
+model is the likely cause. The run does not record which model wrote each reply.
 
 ## Indexing queue
 

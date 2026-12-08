@@ -98,6 +98,16 @@ def test_hybrid_fixes_keyword_questions_for_the_neural_model(settings):
     assert evaluate(user, PARAPHRASE, [1, 5], hybrid=True).hit_rate[5] >= 0.95
 
 
+def test_the_reranker_puts_the_answering_passage_first_more_often(settings):
+    require_neural_model()
+    user = load_corpus("fastembed", settings)
+    plain = evaluate(user, DATASET["questions"], [1, 5])
+    settings.RERANK = True
+    ranked = evaluate(user, DATASET["questions"], [1, 5])
+    assert ranked.hit_rate[1] > plain.hit_rate[1]  # measured 0.915 -> 0.979
+    assert ranked.hit_rate[5] >= 0.97  # measured 1.000
+
+
 def test_neural_similarity_separates_documents_questions_from_unrelated_ones(settings):
     require_neural_model()
     from docqa.services.routing import relevance_threshold
