@@ -3,6 +3,7 @@
 
   const L = window.RagLib;
   const $ = (id) => document.getElementById(id);
+  const NO_MODEL_NOTICE = "No language model is configured on the server, so this is the best matching passage rather than a written answer.";
 
   const store = {
     get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
@@ -15,6 +16,7 @@
     username: store.get("username") || "",
     docs: [],
     chat: [], // finished question/answer pairs sent along as memory, so follow-ups work
+    chatNumber: 0, // changes when the chat is cleared, so a slow history load cannot bring the old one back
     asking: false,
     controller: null,
     mode: "signin",
@@ -131,6 +133,7 @@
     state.token = null;
     state.docs = [];
     state.chat = [];
+    state.chatNumber += 1;
     store.del("token");
     store.del("username");
     messages.replaceChildren($("empty"));
@@ -527,7 +530,7 @@
       const shown = L.stripFallback(text);
       view.rawText = shown.text;
       view.notice.hidden = !shown.fallback;
-      if (shown.fallback) view.notice.textContent = "No language model is configured on the server, so this is the best matching passage rather than a written answer.";
+      if (shown.fallback) view.notice.textContent = NO_MODEL_NOTICE;
       if (shown.text) {
         if (firstWordAt === null) { firstWordAt = performance.now() - startedAt; view.status.hidden = true; }
         view.answer.innerHTML = L.renderAnswer(shown.text, sources.length);
@@ -599,7 +602,10 @@
       }
       paint();
       if (!finished) { hadError = true; showError("The connection closed before the answer finished."); }
-      remember(question, text, meta, hadError);
+      if (!hadError && meta && text.trim()) {
+        state.chat.push(...L.memoryPair(question, text, meta.mode));
+        saveExchange({ question, answer: text, mode: meta.mode, searched_for: meta.searched_for, sources });
+      }
     } catch (err) {
       paint();
       if (err.name === "AbortError") {
@@ -627,12 +633,48 @@
     }
   }
 
-  /** Keep a finished exchange as memory. Failed, stopped, "not found" and passage-only replies are left out. */
-  function remember(question, text, meta, hadError) {
-    if (hadError || !meta || meta.mode === "not_found" || !text.trim()) return;
-    const answer = L.stripFallback(text);
-    if (answer.fallback) return;
-    state.chat.push({ role: "user", content: question }, { role: "assistant", content: answer.text });
+  /* ---------- saved chat ---------- */
+
+  /** Save a finished exchange. A failure only means it will not be there after a reload, so it is not reported. */
+  async function saveExchange(exchange) {
+    try {
+      await api("/api/history/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(exchange),
+      });
+    } catch (err) { /* offline: the answer is still on screen */ }
+  }
+
+  function savedMessage(item) {
+    const userNode = addUserMessage(item.question);
+    const view = addAssistantMessage("");
+    const shown = L.stripFallback(item.answer);
+    view.status.hidden = true;
+    view.rawText = shown.text;
+    view.notice.hidden = !shown.fallback;
+    if (shown.fallback) view.notice.textContent = NO_MODEL_NOTICE;
+    view.answer.innerHTML = L.renderAnswer(shown.text, item.sources.length);
+    renderSources(view, item.sources, item.searched_for || item.question);
+    showOrigin(view, item);
+    showTools(view, { summary: "", retry: null });
+    return [userNode, view.node];
+  }
+
+  /** Put the saved chat back, above anything asked while it was loading. */
+  async function loadHistory() {
+    const chatNumber = state.chatNumber;
+    const resp = await api("/api/history/");
+    if (!resp.ok) return;
+    const items = await resp.json();
+    if (chatNumber !== state.chatNumber || !items.length) return;
+    const newer = [...messages.querySelectorAll(".msg")];
+    const newerEvidence = state.evidenceView;
+    items.forEach(savedMessage);
+    newer.forEach((node) => messages.append(node));
+    state.chat = items.flatMap((i) => L.memoryPair(i.question, i.answer, i.mode)).concat(state.chat);
+    if (newerEvidence) showEvidence(newerEvidence);
+    scrollDown();
   }
 
   function submitQuestion(question) {
@@ -644,11 +686,13 @@
   $("new-chat").addEventListener("click", () => {
     if (state.controller) state.controller.abort();
     state.chat = [];
+    state.chatNumber += 1;
     messages.replaceChildren($("empty"));
     $("empty").hidden = false;
     showEvidence(null);
     updateJump();
     $("input").focus();
+    api("/api/history/", { method: "DELETE" }).catch(() => {});
   });
 
   $("composer").addEventListener("submit", (event) => {
@@ -704,6 +748,7 @@
     $("doc-empty").hidden = false;
     try {
       await refreshDocs();
+      if (state.token && !messages.querySelector(".msg")) await loadHistory();
     } catch (err) {
       $("doc-empty").textContent = "Could not reach the server.";
     }

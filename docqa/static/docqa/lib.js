@@ -203,6 +203,14 @@
       .map((m) => ({ role: m.role, content: m.content.trim().slice(0, HISTORY_MAX_CHARS) }));
   }
 
+  /** The pair to remember for follow-ups, or nothing: "not found" and passage-only replies are left out. */
+  function memoryPair(question, text, mode) {
+    if (mode === "not_found" || !text.trim()) return [];
+    const answer = stripFallback(text);
+    if (answer.fallback) return [];
+    return [{ role: "user", content: question }, { role: "assistant", content: answer.text }];
+  }
+
   const BADGES = {
     documents: { kind: "documents", label: "From your documents" },
     general: { kind: "general", label: "General knowledge, not from your files" },
@@ -273,6 +281,6 @@
   return {
     FALLBACK_PREFIX, MAX_UPLOAD_BYTES, HISTORY_MAX_MESSAGES, MODE_HELP, SUGGESTIONS,
     escapeHtml, stripFallback, renderAnswer, queryTerms, highlight, parseSSE, apiErrorMessage,
-    validateUpload, formatBytes, plural, pageLabel, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
+    validateUpload, formatBytes, plural, pageLabel, memoryPair, buildHistory, modeBadge, formatDuration, answerSummary, timeAgo,
   };
 });

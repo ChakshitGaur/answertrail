@@ -96,3 +96,20 @@ class DailyUsage(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "day"], name="unique_usage_per_user_day")]
+
+
+class Exchange(models.Model):
+    """One question and its answer, saved so the chat is still there after a reload."""
+
+    KEEP_PER_USER = 100  # older ones are removed, so the table cannot grow without limit
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="exchanges")
+    question = models.TextField()
+    answer = models.TextField()
+    mode = models.CharField(max_length=12)  # "documents", "general" or "not_found"
+    searched_for = models.CharField(max_length=500, blank=True, default="")
+    sources = models.JSONField(default=list)  # the passages as they were shown
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
