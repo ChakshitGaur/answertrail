@@ -40,6 +40,7 @@ class Document(models.Model):
     # fresh. A worker that dies leaves its claim to expire (INGEST_LEASE_SECONDS) and another picks the document up.
     claimed_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
+    text_chars = models.PositiveIntegerField(default=0)  # length of the stored text: decides which worker lane takes it
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

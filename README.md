@@ -215,6 +215,7 @@ long an answer took. Notes:
 | `DATABASE_URL` | SQLite file | `postgres://user:pass@host:5432/db` enables pgvector |
 | `INGEST_ASYNC` | `1` | uploads are queued and indexed by a worker: the upload returns `202` with `status: "processing"` and the document list shows `ready` or `failed`; `0` indexes inside the request (`201`) |
 | `INGEST_EMBEDDED_WORKER` | `1` | each server process runs a worker thread; `0` if you run `manage.py run_ingest_worker` as its own process |
+| `INGEST_SMALL_DOC_CHARS` / `INGEST_SMALL_WORKER` | `50000` / `1` | a second worker thread takes only documents up to this many characters, so small uploads do not wait behind a huge one; `0` for the switch runs one worker |
 | `INGEST_LEASE_SECONDS` | `900` | how long a worker owns a document before another may take it over (keep it above your slowest file's indexing time) |
 | `INGEST_MAX_ATTEMPTS` | `3` | a document that fails (or kills its worker) this many times is marked failed |
 | `INGEST_POLL_SECONDS` | `5` | how often an idle worker looks for waiting documents |
@@ -446,9 +447,13 @@ waiting document with one atomic update, so two workers never take the same one,
 - **Failures are retried, then reported.** A temporary failure is retried after a minute, up to
   `INGEST_MAX_ATTEMPTS` times; then the document shows `failed` with the reason (a failed *re-index* keeps the old
   passages and stays `ready`). A document that keeps killing its workers is given up on the same way.
-- **Embedded or separate workers.** By default each server process runs one worker thread. To scale, set
+- **Small uploads do not wait behind a huge one.** Each server process runs two worker threads: the main one takes
+  the oldest document, and a second takes only documents of at most `INGEST_SMALL_DOC_CHARS` characters (about 15
+  pages). While the main worker spends minutes on a 5 MB file, a short one still becomes ready in seconds.
+  `INGEST_SMALL_WORKER=0` goes back to one thread.
+- **Embedded or separate workers.** By default each server process runs these worker threads. To scale, set
   `INGEST_EMBEDDED_WORKER=0` on the web servers and run `python manage.py run_ingest_worker` as separate processes
-  (several are fine); `--once` indexes what is waiting and exits. Use PostgreSQL if several processes write at once.
+  (several are fine; add `--small-only` to one so it takes only small documents); `--once` indexes what is waiting and exits. Use PostgreSQL if several processes write at once.
 - No Redis, Celery or other broker is needed. The trade-off: workers poll the database every few seconds, so this
   suits tens of uploads, not thousands per second.
 

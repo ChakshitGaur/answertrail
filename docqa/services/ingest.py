@@ -123,7 +123,7 @@ def ingest_document(user, title: str, text: str) -> Document:
     """Index a document inside the caller's request."""
     title, pieces = _prepare(title, text)
     with transaction.atomic():  # a document without its text must never be visible
-        doc = Document.objects.create(owner=user, title=title, reindexable=True)
+        doc = Document.objects.create(owner=user, title=title, reindexable=True, text_chars=len(text))
         doc.set_source_text(_clean(text))
     try:
         _store_chunks(doc, pieces)
@@ -157,10 +157,16 @@ def _give_up(doc_id: int, message: str) -> None:
     )
 
 
-def claim_next() -> Document | None:
-    """Take the oldest document that is waiting (or whose worker's lease ran out). None if there is none."""
+def claim_next(max_chars: int | None = None) -> Document | None:
+    """Take the oldest document that is waiting (or whose worker's lease ran out). None if there is none.
+
+    With `max_chars`, only documents whose text is at most that long: the small-document lane.
+    """
     now = timezone.now()
-    for doc in Document.objects.filter(_claimable(now)).order_by("processing_since", "id")[:10]:
+    waiting = Document.objects.filter(_claimable(now))
+    if max_chars is not None:
+        waiting = waiting.filter(text_chars__lte=max_chars)
+    for doc in waiting.order_by("processing_since", "id")[:10]:
         if doc.attempts >= settings.INGEST_MAX_ATTEMPTS:  # kept killing its workers, or kept failing
             _give_up(doc.pk, f"Indexing failed after {doc.attempts} attempts.")
             continue
@@ -194,11 +200,11 @@ def _index_claimed(doc: Document) -> None:
             Document.objects.filter(pk=doc.pk).update(claimed_at=retry_at, error=message[:255])
 
 
-def run_pending(limit: int | None = None) -> int:
+def run_pending(limit: int | None = None, max_chars: int | None = None) -> int:
     """Index waiting documents, one after another, until there are none (or `limit` were done). Returns how many."""
     done = 0
     while limit is None or done < limit:
-        doc = claim_next()
+        doc = claim_next(max_chars)
         if doc is None:
             break
         _index_claimed(doc)
@@ -206,54 +212,69 @@ def run_pending(limit: int | None = None) -> int:
     return done
 
 
-# one worker thread per server process (INGEST_EMBEDDED_WORKER); embedding is CPU-bound, so one at a time
-_worker: threading.Thread | None = None
+# Two worker threads per server process (INGEST_EMBEDDED_WORKER). Embedding is CPU-bound, so each lane indexes one
+# document at a time. The "small" lane only takes documents of at most INGEST_SMALL_DOC_CHARS characters, so a
+# few-page file never waits minutes behind a huge one that the main lane is busy with.
+_worker: threading.Thread | None = None  # the main lane: any document
+_small_worker: threading.Thread | None = None  # the small-document lane
 _worker_lock = threading.Lock()
 _wake = threading.Event()
+_small_wake = threading.Event()
 _stop = threading.Event()
 
 
-def _worker_loop() -> None:
+def _worker_loop(max_chars: int | None, wake: threading.Event) -> None:
     try:
         while not _stop.is_set():
             try:
-                worked = run_pending(limit=1)
+                worked = run_pending(limit=1, max_chars=max_chars)
             except Exception:  # e.g. the database is briefly unavailable: wait and look again
                 log.exception("ingest worker error")
                 worked = 0
             close_old_connections()
             if not worked:
-                _wake.wait(settings.INGEST_POLL_SECONDS)
-                _wake.clear()
+                wake.wait(settings.INGEST_POLL_SECONDS)
+                wake.clear()
     finally:
         connection.close()
 
 
+def _start(name: str, max_chars: int | None, wake: threading.Event) -> threading.Thread:
+    thread = threading.Thread(target=_worker_loop, args=(max_chars, wake), name=name, daemon=True)
+    thread.start()
+    return thread
+
+
 def ensure_worker() -> None:
-    """Start this process's worker thread if it is enabled and not running. Cheap; safe to call often."""
-    global _worker
+    """Start this process's worker threads if they are enabled and not running. Cheap; safe to call often."""
+    global _worker, _small_worker
     if not (settings.INGEST_ASYNC and settings.INGEST_EMBEDDED_WORKER):
         return
     with _worker_lock:
+        _stop.clear()
         if _worker is None or not _worker.is_alive():
-            _stop.clear()
-            _worker = threading.Thread(target=_worker_loop, name="ingest-worker", daemon=True)
-            _worker.start()
+            _worker = _start("ingest-worker", None, _wake)
+        if settings.INGEST_SMALL_WORKER and (_small_worker is None or not _small_worker.is_alive()):
+            _small_worker = _start("ingest-worker-small", settings.INGEST_SMALL_DOC_CHARS, _small_wake)
 
 
 def stop_worker(timeout: float = 10) -> None:
-    """Stop this process's worker thread and wait for it (used by tests and clean shutdowns)."""
-    global _worker
+    """Stop this process's worker threads and wait for them (used by tests and clean shutdowns)."""
+    global _worker, _small_worker
     with _worker_lock:
-        worker, _worker = _worker, None
-    if worker is not None:
+        workers, (_worker, _small_worker) = [_worker, _small_worker], (None, None)
+    if any(workers):
         _stop.set()
         _wake.set()
-        worker.join(timeout)
+        _small_wake.set()
+        for worker in workers:
+            if worker is not None:
+                worker.join(timeout)
 
 
 def _enqueue(doc_id: int) -> None:
     _wake.set()  # a sleeping worker looks now instead of at its next poll
+    _small_wake.set()
     ensure_worker()
 
 
@@ -270,7 +291,8 @@ def start_ingest(user, title: str, text: str) -> Document:
     # none), and a failure while storing the text must not leave a document behind.
     with transaction.atomic():
         doc = Document.objects.create(
-            owner=user, title=title, status="processing", reindexable=True, processing_since=timezone.now()
+            owner=user, title=title, status="processing", reindexable=True, processing_since=timezone.now(),
+            text_chars=len(text),
         )
         doc.set_source_text(_clean(text))
     _enqueue(doc.pk)
@@ -287,7 +309,8 @@ def start_reindex(doc: Document) -> Document:
         _store_chunks(doc, pieces)
         return doc
     Document.objects.filter(pk=doc.pk).update(
-        status="processing", error="", processing_since=timezone.now(), claimed_at=None, attempts=0
+        status="processing", error="", processing_since=timezone.now(), claimed_at=None, attempts=0,
+        text_chars=len(text),
     )
     doc.status, doc.error = "processing", ""
     _enqueue(doc.pk)

@@ -211,6 +211,10 @@ INGEST_ASYNC = os.environ.get("INGEST_ASYNC", "1") == "1"
 INGEST_EMBEDDED_WORKER = os.environ.get("INGEST_EMBEDDED_WORKER", "1") == "1"
 # A worker owns a document for this long; if it dies, another one takes the document over afterwards. Keep it above
 # the time your biggest allowed file takes to index.
+# A second worker thread takes only documents of at most this many characters (about 15 pages), so small uploads
+# do not wait behind a huge one. "0" runs a single worker.
+INGEST_SMALL_DOC_CHARS = int(os.environ.get("INGEST_SMALL_DOC_CHARS", "50000"))
+INGEST_SMALL_WORKER = os.environ.get("INGEST_SMALL_WORKER", "1") == "1"
 INGEST_LEASE_SECONDS = int(os.environ.get("INGEST_LEASE_SECONDS", "900"))
 INGEST_MAX_ATTEMPTS = int(os.environ.get("INGEST_MAX_ATTEMPTS", "3"))  # then the document is marked failed
 INGEST_POLL_SECONDS = int(os.environ.get("INGEST_POLL_SECONDS", "5"))  # how often an idle worker looks for work
