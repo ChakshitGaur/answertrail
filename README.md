@@ -263,10 +263,12 @@ model failures on `/api/ask/` return 502, and on the stream arrive as an `error`
 ## How it works
 
 ```
-upload -> extract text -> sentence-aware chunks -> embed -> store (pgvector / SQLite)
+upload (pdf / docx / txt / md) -> extract text (OCR for scans) -> sentence-aware chunks, with PDF page numbers
+        -> embed -> store (pgvector / SQLite)
 
 question (+ recent chat) -> [follow-up? rewrite into a standalone query]
-        -> hybrid search: vector top-N + BM25 top-N -> reciprocal rank fusion -> top-k chunks
+        -> hybrid search: vector top-N + BM25 top-N -> reciprocal rank fusion -> 10 candidates
+        -> cross-encoder re-rank -> top-k chunks
         -> best passage similar enough?  yes: grounded answer with citations
                                           no: "not found" (documents only) or general answer (auto)
 ```
@@ -322,6 +324,19 @@ What this shows, and what it doesn't:
 
   It costs about 0.15-0.25 s per question on a laptop. Compare yourself with `--rerank on` / `--rerank off`.
 
+### The untidy set
+
+`python manage.py eval_retrieval` scores search on `eval/dataset.json`: eight clean policy documents, 47 questions
+(paraphrased and keyword) and 14 unrelated ones. `eval/messy.json` (`--dataset eval/messy.json`) is a harder set of
+six deliberately untidy documents: code-heavy text, a flattened pricing table, a noisy scan with broken
+hyphenation, a chat export, a resume whose education section spans passages, and meeting minutes. With the lexical
+embedder and hybrid search it measures hit-rate@1 0.62 and @5 0.93 against 0.77 and 0.98 on the clean set; its
+two misses are synonym gaps ("cat" vs "animals", "discount" vs "free months"). CI runs the neural model on it as a report (not a pass/fail check): hit-rate@1 0.79 and @5 0.97, MRR 0.87, with
+one miss (the "discount" question). The same run shows the Auto-mode cutoff is **not** clean on untidy documents:
+the lowest on-topic question scored 0.503 and the highest off-topic one 0.594, overlapping the shipped 0.56, so
+some on-topic questions get a general answer and some off-topic ones reach the model, which then declines them
+(see Answer modes). Recalibrate on your own documents. Add your own documents in the same format to test what you actually upload.
+
 Chunking mattered: with fixed 800-character windows, the definition of "inheritance" in a 34-page Python
 guide ranked 12th, because it sat at the end of a chunk dominated by an unrelated code example. With
 sentence-aware chunks it ranks 1st.
@@ -329,7 +344,7 @@ sentence-aware chunks it ranks 1st.
 ## Tests
 
 ```bash
-pytest -q                                   # about 300 tests: API, modes, retrieval, speed, LLM client, streaming, robustness
+pytest -q                                   # about 500 tests: API, modes, retrieval, re-ranking, uploads, LLM client, streaming, robustness
 node --test "tests/js/**/*.test.js"         # about 40 tests: SSE parsing, safe rendering, history, formatting
 python tests/e2e/server.py                  # browser checks, see tests/e2e/README.md
 ```
@@ -349,7 +364,7 @@ What the suites cover beyond the happy path:
 The streaming and failover tests run against a real local HTTP server that imitates an OpenAI-style
 streaming API (`tests/fake_llm.py`), and it answers differently for grounded, general and rewrite requests so
 the tests can check which kind of call the app made. Run it by hand with `python tests/fake_llm.py 8765`.
-Tests that need the neural model are skipped when `fastembed` is not installed.
+Tests that need the neural model, or the optional OCR packages, are skipped when those are not installed.
 
 CI (`.github/workflows/ci.yml`) runs the Python and JS tests, a production `collectstatic`, and a second
 job against a real `pgvector/pgvector` Postgres container that also runs the retrieval eval.
@@ -433,19 +448,6 @@ waiting document with one atomic update, so two workers never take the same one,
   (several are fine); `--once` indexes what is waiting and exits. Use PostgreSQL if several processes write at once.
 - No Redis, Celery or other broker is needed. The trade-off: workers poll the database every few seconds, so this
   suits tens of uploads, not thousands per second.
-
-## Evaluating retrieval
-
-`python manage.py eval_retrieval` scores search on `eval/dataset.json`: eight clean policy documents, 47 questions
-(paraphrased and keyword) and 14 unrelated ones. `eval/messy.json` (`--dataset eval/messy.json`) is a harder set of
-six deliberately untidy documents: code-heavy text, a flattened pricing table, a noisy scan with broken
-hyphenation, a chat export, a resume whose education section spans passages, and meeting minutes. With the lexical
-embedder and hybrid search it measures hit-rate@1 0.62 and @5 0.93 against 0.77 and 0.98 on the clean set; its
-two misses are synonym gaps ("cat" vs "animals", "discount" vs "free months"). CI runs the neural model on it as a report (not a pass/fail check): hit-rate@1 0.79 and @5 0.97, MRR 0.87, with
-one miss (the "discount" question). The same run shows the Auto-mode cutoff is **not** clean on untidy documents:
-the lowest on-topic question scored 0.503 and the highest off-topic one 0.594, overlapping the shipped 0.56, so
-some on-topic questions get a general answer and some off-topic ones reach the model, which then declines them
-(see Answer modes). Recalibrate on your own documents. Add your own documents in the same format to test what you actually upload.
 
 ## Development checks
 
