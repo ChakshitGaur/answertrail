@@ -127,6 +127,13 @@ def test_text_decoding_never_fails(tmp_path):
         extract_text("no_extension", b"text")
 
 
+def test_text_longer_than_the_limit_is_refused_whatever_the_file_type(settings):
+    settings.MAX_UPLOAD_BYTES = 1000
+    with pytest.raises(IngestError, match="longer than 1,000 characters"):
+        extract_text("a.txt", b"word " * 400)
+    assert extract_text("a.txt", b"word " * 100)
+
+
 def test_nul_bytes_are_removed_because_postgres_rejects_them():
     user = get_user_model().objects.create_user("u")
     doc = ingest_document(user, "nul", "refund\x00policy applies\x00 here")
