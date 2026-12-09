@@ -83,6 +83,15 @@ def _database_from_env():
         return {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": os.environ.get("DATABASE_PATH", BASE_DIR / "db.sqlite3"),
+            # The indexing worker writes in the background while requests write too. SQLite allows one writer, so
+            # without these a request that arrives mid-indexing fails at once with "database is locked":
+            # WAL lets readers carry on during a write, IMMEDIATE takes the write lock when a transaction starts
+            # (instead of failing when it tries to upgrade later), and the timeout is how long a writer waits.
+            "OPTIONS": {
+                "timeout": 30,
+                "transaction_mode": "IMMEDIATE",
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            },
         }
     parsed = urlparse(url)
     return {

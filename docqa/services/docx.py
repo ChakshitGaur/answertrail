@@ -10,7 +10,7 @@ import zipfile
 from xml.etree import ElementTree
 
 _BODY = "word/document.xml"
-_MAX_XML_BYTES = 30 * 1024 * 1024  # a small upload can unpack to gigabytes; real documents stay far below this
+_MAX_XML_BYTES = 20 * 1024 * 1024  # a small upload can unpack to gigabytes; real documents stay far below this
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 

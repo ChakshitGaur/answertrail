@@ -220,7 +220,7 @@ long an answer took. Notes:
 | `INGEST_POLL_SECONDS` | `5` | how often an idle worker looks for waiting documents |
 | `ASK_RATE` | `30/min` | per-user limit on questions (`/api/ask/` and `/api/ask/stream/`), on top of the general 120/min |
 | `DAILY_MODEL_QUESTIONS` | `300` | per-user cap on questions that reach the language model per UTC day (`0` = no cap); answered with `429`. Questions answered without the model do not count |
-| `MAX_UPLOAD_BYTES` | 5 MB | upload limit (the UI checks the same limit) |
+| `MAX_UPLOAD_BYTES` | 5 MB | upload limit (the UI checks the same limit); also the most characters of text read from a file, since a small .docx can unpack into much more |
 | `DJANGO_DEBUG` | `1` | set `0` in production; then `DJANGO_SECRET_KEY` is required |
 | `DJANGO_ALLOWED_HOSTS` | `*` with debug, else `localhost,127.0.0.1` | comma separated host names the server answers to |
 | `TOKEN_TTL_DAYS` | `30` | API tokens expire after this many days (`0` = never); `POST /api/auth/logout/` revokes one |

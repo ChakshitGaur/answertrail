@@ -52,6 +52,19 @@ def _read_scan(data: bytes) -> str:
 
 
 def extract_text(filename: str, data: bytes) -> str:
+    """The text of an uploaded file. It may not be longer than MAX_UPLOAD_BYTES characters.
+
+    A small .docx can unpack into tens of megabytes of text, so the limit is on the text, not only on the file.
+    """
+    text = _extract(filename, data)
+    if len(text) > settings.MAX_UPLOAD_BYTES:
+        raise IngestError(
+            f"The text in this file is longer than {settings.MAX_UPLOAD_BYTES:,} characters. Split it into smaller files."
+        )
+    return text
+
+
+def _extract(filename: str, data: bytes) -> str:
     name = filename.lower()
     if name.endswith(".pdf"):
         from pypdf import PdfReader
@@ -109,8 +122,9 @@ def _store_chunks(doc: Document, pieces: list[Passage]) -> None:
 def ingest_document(user, title: str, text: str) -> Document:
     """Index a document inside the caller's request."""
     title, pieces = _prepare(title, text)
-    doc = Document.objects.create(owner=user, title=title, reindexable=True)
-    doc.set_source_text(_clean(text))
+    with transaction.atomic():  # a document without its text must never be visible
+        doc = Document.objects.create(owner=user, title=title, reindexable=True)
+        doc.set_source_text(_clean(text))
     try:
         _store_chunks(doc, pieces)
     except Exception:
@@ -252,10 +266,13 @@ def start_ingest(user, title: str, text: str) -> Document:
     if not settings.INGEST_ASYNC:
         return ingest_document(user, title, text)
     title, _ = _prepare(title, text)  # the cheap checks now, so an unindexable document is refused immediately
-    doc = Document.objects.create(
-        owner=user, title=title, status="processing", reindexable=True, processing_since=timezone.now()
-    )
-    doc.set_source_text(_clean(text))
+    # One transaction: the worker must not claim the document before its text is stored (it would fail it for having
+    # none), and a failure while storing the text must not leave a document behind.
+    with transaction.atomic():
+        doc = Document.objects.create(
+            owner=user, title=title, status="processing", reindexable=True, processing_since=timezone.now()
+        )
+        doc.set_source_text(_clean(text))
     _enqueue(doc.pk)
     return doc
 
