@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Count
 from django.http import StreamingHttpResponse
+from django.views.generic import TemplateView
 from rest_framework import mixins, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
@@ -29,6 +30,15 @@ from docqa.serializers import (
 )
 from docqa.services import history, ingest, llm, metrics, retrieval, routing, usage
 from docqa.services.ingest import IngestError, extract_text, start_ingest, start_reindex
+
+
+class HomeView(TemplateView):
+    """The chat page. It hides the Register tab when public sign-up is closed."""
+
+    template_name = "docqa/index.html"
+
+    def get_context_data(self, **kwargs):
+        return {**super().get_context_data(**kwargs), "registration_open": settings.ALLOW_REGISTRATION}
 
 
 class AuthRateThrottle(AnonRateThrottle):
@@ -60,6 +70,11 @@ class RegisterView(APIView):
     throttle_classes = [AuthRateThrottle]
 
     def post(self, request):
+        if not settings.ALLOW_REGISTRATION:
+            return Response(
+                {"detail": "Sign-up is closed on this server. Ask its owner for an account."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         ser = RegisterSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         user = get_user_model().objects.create_user(**ser.validated_data)

@@ -15,7 +15,7 @@
       <p class="muted">Upload your documents and ask questions. Every answer cites the passages it came from.</p>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" id="tab-signin" aria-selected="true">Sign in</button>
-        <button type="button" role="tab" id="tab-register" aria-selected="false">Register</button>
+        <button type="button" role="tab" id="tab-register" aria-selected="false"{% if not registration_open %} hidden{% endif %}>Register</button>
       </div>
       <form id="auth-form" novalidate>
         <label>Username <input id="username" autocomplete="username" required></label>
