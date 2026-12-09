@@ -231,7 +231,8 @@ long an answer took. Notes:
 ## Deploying
 
 `docker compose up` starts the app with Postgres + pgvector and the neural model (set `DJANGO_SECRET_KEY`
-first). Static files are served by WhiteNoise, so one container serves both the UI and the API.
+first). It takes the model settings (`LLM_*` or `ANTHROPIC_API_KEY`), `RERANK` and `DJANGO_SECURE` from your shell or
+`.env`; other options need adding to `docker-compose.yml`. Static files are served by WhiteNoise, so one container serves both the UI and the API.
 Put it behind HTTPS and set `DJANGO_SECURE=1`. HSTS preload and include-subdomains are deliberately left off.
 
 ## API

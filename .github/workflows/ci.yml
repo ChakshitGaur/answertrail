@@ -103,6 +103,24 @@ jobs:
           done
           docker logs at
           [ "$state" = healthy ]
+      - name: Compose hands the model settings to the app
+        env:
+          DJANGO_SECRET_KEY: ci-only-not-a-real-secret-key-0000000000000000000000
+          LLM_BASE_URL: http://model.invalid/v1
+          LLM_API_KEY: ci-not-a-real-key
+          LLM_MODEL: ci-model
+        run: |
+          docker compose run --rm --no-deps web python -c "
+          import os, django
+          os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+          django.setup()
+          from django.conf import settings
+          from docqa.services import llm
+          assert llm.is_configured()
+          assert (settings.LLM_MODEL, settings.LLM_API_KEY) == ('ci-model', 'ci-not-a-real-key')
+          assert settings.RERANK and settings.LLM_HEDGE_SECONDS == 6
+          print('model settings reached the container')
+          "
       - name: Runs as a non-root user and serves the app
         run: |
           [ "$(docker exec at id -u)" != 0 ]

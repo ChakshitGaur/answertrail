@@ -23,7 +23,18 @@ services:
       DJANGO_DEBUG: "0"
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY}
+      DJANGO_SECURE: ${DJANGO_SECURE:-}
+      # The answer model. Compose fills these from your shell or from the .env file beside this one
+      # (the image itself never contains .env). Leave them unset to get passages without a written answer.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
+      LLM_REASONING_EFFORT_GENERAL: ${LLM_REASONING_EFFORT_GENERAL:-}
+      LLM_HEDGE_SECONDS: ${LLM_HEDGE_SECONDS:-6}
+      RERANK: ${RERANK:-1}  # 0 on a server with little memory
       DATABASE_URL: postgres://docqa:docqa@db:5432/docqa
       EMBEDDING_BACKEND: fastembed
       WARMUP_EMBEDDINGS: "1"
