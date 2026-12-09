@@ -223,6 +223,7 @@ long an answer took. Notes:
 | `MAX_UPLOAD_BYTES` | 5 MB | upload limit (the UI checks the same limit); also the most characters of text read from a file, since a small .docx can unpack into much more |
 | `DJANGO_DEBUG` | `1` | set `0` in production; then `DJANGO_SECRET_KEY` is required |
 | `DJANGO_ALLOWED_HOSTS` | `*` with debug, else `localhost,127.0.0.1` | comma separated host names the server answers to |
+| `ALLOW_REGISTRATION` | `1` | `0` closes public sign-up (the Register tab goes away and the API answers 403); create accounts with `python manage.py create_user NAME` |
 | `TOKEN_TTL_DAYS` | `30` | API tokens expire after this many days (`0` = never); `POST /api/auth/logout/` revokes one |
 | `MAX_DOCUMENTS_PER_USER` | `100` | upload limit per account (`0` = unlimited) |
 | `MIN_SOURCE_RATIO` | `0.5` | passages scoring below this fraction of the best one are not used or cited |
@@ -400,6 +401,8 @@ job against a real `pgvector/pgvector` Postgres container that also runs the ret
 - There is one saved chat per user (the last 50 exchanges are shown, 100 kept), not a list of conversations. API calls to
   `/api/ask/` are not saved; the web page saves what it showed. Saved answers can still quote a deleted document.
 - New chat deletes unrated answers; rated ones are kept for review (the newest 100) until their account is removed.
+- Anyone who can reach the server can create an account unless you set `ALLOW_REGISTRATION=0`. There are no per-user
+  quotas beyond the daily model-question limit and the rate limits.
 - Free model tiers have quotas. When one is used up the app falls back to the next model and, if all fail,
   says so with the provider's message.
 

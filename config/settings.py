@@ -199,6 +199,8 @@ CHUNK_OVERLAP = int(os.environ.get("CHUNK_OVERLAP", "100"))
 # Scanned PDFs are read with OCR when requirements-ocr.txt is installed; "0" turns it off
 OCR = os.environ.get("OCR", "1") == "1"
 OCR_MAX_PAGES = int(os.environ.get("OCR_MAX_PAGES", "10"))  # about a second a page, inside the upload request
+# "0" closes public sign-up: the Register tab disappears and the API refuses (create accounts with `manage.py create_user`)
+ALLOW_REGISTRATION = os.environ.get("ALLOW_REGISTRATION", "1") == "1"
 TOKEN_TTL_DAYS = int(os.environ.get("TOKEN_TTL_DAYS", "30"))  # 0 = tokens never expire
 MAX_DOCUMENTS_PER_USER = int(os.environ.get("MAX_DOCUMENTS_PER_USER", "100"))  # 0 = unlimited
 # Uploads are queued and indexed by a worker, so a big file does not hold the request (and a server worker) for

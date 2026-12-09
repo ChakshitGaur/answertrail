@@ -1,9 +1,10 @@
 from django.contrib import admin
 from django.urls import include, path
-from django.views.generic import TemplateView
+
+from docqa.views import HomeView
 
 urlpatterns = [
-    path("", TemplateView.as_view(template_name="docqa/index.html"), name="home"),
+    path("", HomeView.as_view(), name="home"),
     path("admin/", admin.site.urls),
     path("api/", include("docqa.urls")),
 ]
